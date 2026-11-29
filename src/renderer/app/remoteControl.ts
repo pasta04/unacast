@@ -50,7 +50,7 @@ export const buildRendererRemoteState = (s: StoreState): RendererRemoteState => 
   ) as RendererRemoteState['sources'];
   return {
     serverRunning: s.isServerRunning,
-    canStart: s.isConfigReady && !s.isServerRunning && !!s.config.port,
+    canStart: s.isConfigReady && !s.isServerRunning && !s.isServerStarting && !!s.config.port,
     sources,
     speechVolume: c.bouyomiVolume,
     se: { enabled: c.playSe, volume: c.playSeVolume },
@@ -92,12 +92,12 @@ const executeCommand = (command: RendererRemoteCommand) => {
   switch (command.command) {
     case 'server.start':
       if (!canStartServer()) log.warn('サーバーを起動できる状態ではありません');
-      else startServer();
+      else void startServer();
       break;
     case 'server.stop':
       // 停止の確認ダイアログが開いていれば閉じる
       useAppStore.getState().setConfirmStopOpen(false);
-      stopServer();
+      void stopServer();
       break;
     case 'config.set':
       applyConfigChange(command);

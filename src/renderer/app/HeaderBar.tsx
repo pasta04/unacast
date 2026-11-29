@@ -21,6 +21,7 @@ export const HeaderBar: React.FC = () => {
   const setConfirmStopOpen = useAppStore((s) => s.setConfirmStopOpen);
   const isConfigReady = useAppStore((s) => s.isConfigReady);
   const audioDeviceLoadStatus = useAppStore((s) => s.audioDeviceLoadStatus);
+  const isStarting = useAppStore((s) => s.isServerStarting);
 
   const isDirty = React.useMemo(() => JSON.stringify(config) !== JSON.stringify(appliedConfig), [config, appliedConfig]);
 
@@ -32,7 +33,7 @@ export const HeaderBar: React.FC = () => {
   };
 
   const handleStart = () => {
-    startServer();
+    void startServer();
   };
 
   const handleStop = () => {
@@ -55,7 +56,7 @@ export const HeaderBar: React.FC = () => {
         <Button variant="contained" disabled={!isConfigReady || !isDirty} onClick={handleApply}>
           適用
         </Button>
-        <Button variant="contained" color="primary" disabled={!isConfigReady || isServerRunning} onClick={handleStart}>
+        <Button variant="contained" color="primary" disabled={!isConfigReady || isServerRunning || isStarting} onClick={handleStart}>
           サーバー起動
         </Button>
         <Button variant="contained" color="primary" disabled={!isServerRunning} onClick={handleStop}>

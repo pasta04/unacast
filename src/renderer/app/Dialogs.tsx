@@ -8,8 +8,8 @@ export const ConfirmStopDialog: React.FC = () => {
   const setOpen = useAppStore((s) => s.setConfirmStopOpen);
 
   const handleOk = () => {
-    stopServer();
     setOpen(false);
+    void stopServer();
   };
 
   return (

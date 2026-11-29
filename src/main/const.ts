@@ -1,7 +1,7 @@
 export const electronEvent = {
-  /** サーバー起動 */
+  /** サーバー起動 (renderer → main, invoke。待ち受けの成否を StartServerResult で返す) */
   START_SERVER: 'start-server',
-  /** サーバー停止 */
+  /** サーバー停止 (renderer → main, invoke。待ち受けを閉じ終えてから resolve する) */
   STOP_SERVER: 'stop-server',
   /** Config適用 */
   APPLY_CONFIG: 'apply-config',
@@ -114,3 +114,9 @@ export const electronEvent = {
   /** 音声認識: マイク音声を認識プロセスへ直接送る MessagePort の受け渡し (main → renderer) */
   SHERPA_STT_AUDIO_PORT: 'sherpa-stt-audio-port',
 };
+
+/**
+ * サーバー起動 (START_SERVER) の結果。
+ * 待ち受け (listen) の成否を確かめてから返す。失敗した時は、サーバーが起動していない状態に戻っている。
+ */
+export type StartServerResult = { ok: true } | { ok: false; message: string };
