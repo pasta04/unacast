@@ -2,9 +2,10 @@
  * タッチスクリーンに出すコメント欄の絵 (SVG)。Stream Deck に依存しない純関数にしておく。
  *
  * コメント表示のダイヤルを並べて置くと、その数だけ横に広い 1 枚の絵を描き、ダイヤルごとに切り分けて出す。
- * チャット欄と同じく新しいコメントを下にして、収まる分だけ上に積む。
+ * チャットウィンドウと同じ表示順 (unacast の設定) で、最新のコメントを下か上に出し、収まる分だけ並べる。
  */
 import type { RemoteComment } from './protocol';
+import { baselineY, svgFontSize } from './svgText';
 
 /** ダイヤル 1 つ分のタッチスクリーンの大きさ */
 export const SEGMENT_WIDTH = 200;
@@ -25,15 +26,6 @@ export const parseCommentFontSize = (value: unknown): number => {
 
 const lineHeightOf = (fontSize: number) => Math.round(fontSize * 1.45);
 const linesOf = (fontSize: number) => Math.max(1, Math.floor((SEGMENT_HEIGHT - 4) / lineHeightOf(fontSize)));
-
-/**
- * SVG に書く文字の大きさの倍率。
- * Stream Deck アプリは SVG の文字を、指定した大きさの約 0.8 倍で描く (px を 90dpi 基準で換算する描画エンジンの癖とみられる)。
- * 実機で測ると、16px のつもりの行が見積もりの約 0.8 倍の幅にしかならず、右の 2 割ほどを空けて折り返していた。
- * 折り返しの見積もりと行の高さは指定の大きさのまま計算し、SVG に書く時だけ 1.25 倍にして、描かれる大きさを合わせる
- */
-const SVG_FONT_SCALE = 1.25;
-const svgFontSize = (size: number) => Math.round(size * SVG_FONT_SCALE * 10) / 10;
 
 /** 「N件前」の札の文字の大きさ (大きくするとコメントを隠すので、コメントの文字の大きさに関わらず同じ) */
 const LABEL_FONT_SIZE = 13;
@@ -106,6 +98,8 @@ export type CommentsCanvas = {
   offlineText?: string;
   /** コメントの文字の大きさ (px)。省略時は DEFAULT_COMMENT_FONT_SIZE */
   fontSize?: number;
+  /** 最新のコメントを上に出すか (unacast の表示順の設定)。false なら最新が下 */
+  newestOnTop?: boolean;
 };
 
 /** コメント欄全体の絵の中身 (幅 width、高さ SEGMENT_HEIGHT) */
@@ -119,34 +113,39 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
   const centerText = (text: string) => {
     const widthAt1px = [...text].reduce((sum, c) => sum + charWidth(c, 1), 0);
     const size = Math.min(fontSize, Math.floor((width - PADDING_X * 2) / widthAt1px));
-    return `<text x="${width / 2}" y="${SEGMENT_HEIGHT / 2}" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${svgFontSize(size)}" fill="${MUTED_COLOR}">${escapeXml(text)}</text>`;
+    return `<text x="${width / 2}" y="${baselineY(SEGMENT_HEIGHT / 2, size)}" text-anchor="middle" font-family="sans-serif" font-size="${svgFontSize(size)}" fill="${MUTED_COLOR}">${escapeXml(text)}</text>`;
   };
 
   if (canvas.offlineText) return parts.concat(centerText(canvas.offlineText)).join('');
   const end = canvas.comments.length - canvas.scrollBack;
   if (end <= 0) return parts.concat(centerText('コメント待ち')).join('');
 
-  // 新しいコメントから順に、収まる行数まで集める
+  // 新しいコメントから順に、収まる行数まで集める (comments は古い順)
   let lines: Line[] = [];
   for (let i = end - 1; i >= 0 && lines.length < maxLines; i--) {
-    lines = [...wrapRuns(commentRuns(canvas.comments[i]), width - PADDING_X * 2, fontSize), ...lines];
+    const wrapped = wrapRuns(commentRuns(canvas.comments[i]), width - PADDING_X * 2, fontSize);
+    // 最新が上なら新しいコメントを上から並べ、最新が下なら新しいコメントを下から積む。1 件の中の行の順はそのまま
+    lines = canvas.newestOnTop ? [...lines, ...wrapped] : [...wrapped, ...lines];
   }
-  lines = lines.slice(-maxLines);
+  // 収まらない分は、最新から遠い側 (最新が上なら下、最新が下なら上) を切る
+  lines = canvas.newestOnTop ? lines.slice(0, maxLines) : lines.slice(-maxLines);
   const top = (SEGMENT_HEIGHT - lineHeight * maxLines) / 2;
   lines.forEach((line, i) => {
     const tspans = line.map((run) => `<tspan fill="${run.color}">${escapeXml(run.text)}</tspan>`).join('');
     parts.push(
-      `<text x="${PADDING_X}" y="${top + lineHeight * i + lineHeight / 2}" dominant-baseline="central" font-family="sans-serif" font-size="${svgFontSize(fontSize)}" xml:space="preserve">${tspans}</text>`,
+      `<text x="${PADDING_X}" y="${baselineY(top + lineHeight * i + lineHeight / 2, fontSize)}" font-family="sans-serif" font-size="${svgFontSize(fontSize)}" xml:space="preserve">${tspans}</text>`,
     );
   });
 
-  // さかのぼっている時は、右上に何件前かを出す
+  // さかのぼっている時は、何件前かを出す。読んでいる側 (新しい側) を隠さないよう、最新から遠い側の右端に置く。
+  // 矢印は、さかのぼった向き (最新が下なら上へ、最新が上なら下へ)
   if (canvas.scrollBack > 0) {
-    const label = `↑${canvas.scrollBack}件前`;
+    const label = `${canvas.newestOnTop ? '↓' : '↑'}${canvas.scrollBack}件前`;
     const w = [...label].reduce((sum, c) => sum + charWidth(c, LABEL_FONT_SIZE), 0) + 10;
+    const boxY = canvas.newestOnTop ? SEGMENT_HEIGHT - 22 : 2;
     parts.push(
-      `<rect x="${width - w - 2}" y="2" width="${w}" height="20" rx="4" fill="#1565c0"/>`,
-      `<text x="${width - w / 2 - 2}" y="12" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${svgFontSize(LABEL_FONT_SIZE)}" fill="#ffffff">${escapeXml(label)}</text>`,
+      `<rect x="${width - w - 2}" y="${boxY}" width="${w}" height="20" rx="4" fill="#1565c0"/>`,
+      `<text x="${width - w / 2 - 2}" y="${baselineY(boxY + 10, LABEL_FONT_SIZE)}" text-anchor="middle" font-family="sans-serif" font-size="${svgFontSize(LABEL_FONT_SIZE)}" fill="#ffffff">${escapeXml(label)}</text>`,
     );
   }
   return parts.join('');

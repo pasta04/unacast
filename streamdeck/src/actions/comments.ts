@@ -72,6 +72,8 @@ export class CommentsAction extends UnacastAction<Settings> {
       scrollBack: this.scrollBack.get(place.device) ?? 0,
       offlineText: client.connection === 'connected' ? undefined : client.connection === 'incompatible' ? 'unacast と版が違います' : 'unacast 未接続',
       fontSize: this.fontSize,
+      // 古い unacast は表示順を送ってこないので、その時は最新を下にする
+      newestOnTop: client.state?.comments?.newestOnTop ?? false,
     };
     const url = commentsSegmentUrl(canvas, index, group.length);
     if (this.lastCanvas.get(action.id) === url) return;

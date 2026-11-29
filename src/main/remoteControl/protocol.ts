@@ -62,6 +62,10 @@ export type RemoteState = {
     /** レス数の上限の目安 (「スレのレス数が超えた時の通知」の値。未設定なら 1000) */
     limit: number;
   };
+  comments: {
+    /** 最新のコメントを上に出すか (unacast の「表示順」の設定。false なら最新が下) */
+    newestOnTop: boolean;
+  };
 };
 
 export type RemoteStateMessage = { type: 'state'; version: number; state: RemoteState };
@@ -86,7 +90,10 @@ export type RemoteComment = {
   time: number;
 };
 
-/** コメント。reset が true なら、これまでのコメントを捨ててから comments を使う (サーバー起動時など) */
+/**
+ * コメント。reset が true なら、これまでのコメントを捨ててから comments を使う (サーバー起動時など)。
+ * comments は表示順の設定に関わらず、常に古い順に並べる
+ */
 export type RemoteCommentsMessage = { type: 'comments'; reset?: boolean; comments: RemoteComment[] };
 
 /** 設定の変更で変えられる項目 */

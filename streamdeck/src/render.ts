@@ -3,6 +3,7 @@
  */
 import { REMOTE_SOURCES, type RemoteSource, type RemoteSourceLevel, type RemoteState } from './protocol';
 import type { ConnectionState } from './client';
+import { baselineY, svgFontSize } from './svgText';
 
 export const COLORS = {
   ok: '#2e7d32',
@@ -163,7 +164,11 @@ export const sourcesKeyUrl = (state: RemoteState, selected?: RemoteSource[]): st
   const rowCount = Math.ceil(sources.length / columns);
   const columnWidth = 144 / columns;
   const rowHeight = Math.min(36, Math.floor(132 / rowCount));
-  const fontSize = columns === 1 ? Math.min(22, Math.floor(rowHeight * 0.72)) : 14;
+  const labelOf = (source: RemoteSource) => (columns === 1 ? SOURCE_LABELS[source] : SOURCE_SHORT_LABELS[source]);
+  // 名前は丸の右から列の右端まで (右に 4px 空ける) に収める。一番長い名前に合わせて、全部の行を同じ大きさにする
+  const textAreaWidth = columnWidth - (columns === 1 ? 36 : 20) - 4;
+  const widestLabel = Math.max(...sources.map((s) => [...labelOf(s)].reduce((w, c) => w + (/[\u0000-ÿ]/.test(c) ? 0.55 : 1), 0)));
+  const fontSize = Math.min(columns === 1 ? Math.min(22, Math.floor(rowHeight * 0.72)) : 14, Math.floor(textAreaWidth / widestLabel));
   const top = (144 - rowHeight * rowCount) / 2;
   const anyError = sources.some((s) => state.sources[s].configured && state.sources[s].level === 'error');
   const rows = sources.map((source, i) => {
@@ -174,10 +179,10 @@ export const sourcesKeyUrl = (state: RemoteState, selected?: RemoteSource[]): st
     const cy = top + rowHeight * (i % rowCount) + rowHeight / 2;
     const dot = s.configured ? LEVEL_COLORS[s.level] : '#616161';
     const color = s.configured && s.broadcast ? COLORS.text : '#9e9e9e';
-    const label = columns === 1 ? SOURCE_LABELS[source] : SOURCE_SHORT_LABELS[source];
+    const label = labelOf(source);
     return (
       `<circle cx="${x + (columns === 1 ? 20 : 11)}" cy="${cy}" r="${columns === 1 ? Math.min(8, rowHeight / 3) : 5}" fill="${dot}"/>` +
-      `<text x="${x + (columns === 1 ? 36 : 20)}" y="${cy}" dominant-baseline="central" font-family="sans-serif" font-size="${fontSize}" fill="${color}">${escapeXml(label)}</text>`
+      `<text x="${x + (columns === 1 ? 36 : 20)}" y="${baselineY(cy, fontSize)}" font-family="sans-serif" font-size="${svgFontSize(fontSize)}" fill="${color}">${escapeXml(label)}</text>`
     );
   });
   const svg = [

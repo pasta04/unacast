@@ -57,6 +57,8 @@ export type RendererRemoteState = {
   speechVolume: number;
   se: RemoteState['se'];
   thread: { title: string; limit: number };
+  /** 最新のコメントを上に出すか (適用済みの表示順の設定) */
+  newestOnTop: boolean;
 };
 
 /** renderer に任せる操作 */
@@ -86,6 +88,8 @@ export const buildRemoteState = (): RemoteState => {
     se: r?.se ?? { enabled: false, volume: 100 },
     chatWindow: getChatWindowMode(),
     thread: { title: r?.thread.title ?? '', resNumber: globalThis.electron?.threadNumber ?? 0, limit: r?.thread.limit ?? 1000 },
+    // renderer から状態が届く前は、main が持っている設定で決める (dispSort が false なら最新が上)
+    comments: { newestOnTop: r?.newestOnTop ?? !globalThis.config?.dispSort },
   };
 };
 
