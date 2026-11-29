@@ -1,5 +1,6 @@
 import electronlog from 'electron-log/renderer';
 import { useAppStore } from './store';
+import { invokeRestartVideoCaptureService } from './ipc';
 
 const log = electronlog.scope('audioDevices');
 
@@ -8,15 +9,17 @@ type EnumerateResult = { outputs: DeviceEntry[]; inputs: DeviceEntry[] };
 
 /**
  * enumerateDevices のハング対策タイムアウト。
- * Windows のオーディオエンドポイント列挙が詰まっていると enumerateDevices が
- * resolve も reject もせず返ってこないことがあり、そのまま await すると
+ * enumerateDevices は音声と一緒にカメラも列挙し、全部終わるまで返らない。Windows ではカメラの列挙
+ * (Video Capture サービス) が返らなくなることがあり (main/mediaDevices.ts)、そのまま await すると
  * isConfigReady が立たずサーバー起動ボタンが永遠に disabled のままになる。
  */
 const ENUMERATE_TIMEOUT_MS = 3000;
 
+class EnumerateTimeoutError extends Error {}
+
 const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`enumerateDevices timeout (${ms}ms)`)), ms);
+    const timer = setTimeout(() => reject(new EnumerateTimeoutError(`enumerateDevices timeout (${ms}ms)`)), ms);
     promise.then(
       (v) => {
         clearTimeout(timer);
@@ -36,6 +39,15 @@ const enumerateAudioDevicesOnce = async (): Promise<EnumerateResult> => {
     outputs: devices.filter((d) => d.kind === 'audiooutput').map((d) => ({ deviceId: d.deviceId, label: d.label })),
     inputs: devices.filter((d) => d.kind === 'audioinput').map((d) => ({ deviceId: d.deviceId, label: d.label })),
   };
+};
+
+const restartVideoCaptureService = async () => {
+  try {
+    const killed = await invokeRestartVideoCaptureService();
+    log.info(`video capture service stopped: ${killed}`);
+  } catch (e) {
+    log.warn(`failed to stop video capture service: ${e instanceof Error ? e.message : String(e)}`);
+  }
 };
 
 /** ストアに結果を反映 */
@@ -79,6 +91,9 @@ export const loadAudioDevicesWithRetry = async (shouldAbort: () => boolean = () 
     } catch (e) {
       // タイムアウト (ハング) を含む個別の失敗は無視して次の機会に再取得する
       log.warn(`[${attempt + 1}/${delays.length}] enumerateDevices failed: ${e instanceof Error ? e.message : String(e)}`);
+      // 返らないのはカメラの列挙待ちなので、Video Capture サービスを止めて待ちを解いてから再試行する。
+      // 待ったまま再試行しても、同じ起動の中では前の列挙の後ろに並ぶだけで返らない
+      if (e instanceof EnumerateTimeoutError) await restartVideoCaptureService();
     }
   }
   // ここまで来た時点で出力が 0 件のまま。状態は最後の試行値 (空配列 or null) になっている。

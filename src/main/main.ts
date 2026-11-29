@@ -12,6 +12,7 @@ import { initThreadBrowser } from './threadBrowser';
 import { registerClipboardHandlers } from './clipboard';
 import { registerChatWindowCssHandlers } from './chatWindowCss';
 import { registerSpeechControlHandlers } from './speechControl';
+import { applyMediaDeviceWorkarounds, registerMediaDeviceHandlers } from './mediaDevices';
 import { registerYoutubeAuthHandlers } from './youtube-chat/youtubeAuth';
 import { applyChatWindowRuntimeMode, chatWindowCreateOptions, loadChatWindowMode, registerChatWindowModeHandlers } from './chatWindowMode';
 import SherpaSpeechToText from './sherpaStt';
@@ -266,6 +267,7 @@ if (!app.requestSingleInstanceLock()) {
     registerClipboardHandlers();
     registerChatWindowCssHandlers();
     registerSpeechControlHandlers();
+    registerMediaDeviceHandlers();
     registerYoutubeAuthHandlers();
     registerChatWindowModeHandlers(recreateChatWindow);
     initializeSherpaStt(globalThis.electron.sherpaStt);
@@ -275,6 +277,8 @@ if (!app.requestSingleInstanceLock()) {
 
   // 音声再生できるようにする
   app.commandLine.appendSwitch('--autoplay-policy', 'no-user-gesture-required');
+  // 起動直後に enumerateDevices がカメラの列挙待ちで返らなくなるのを防ぐ
+  applyMediaDeviceWorkarounds();
 }
 
 /** チャットウィンドウの位置・大きさの保存 (作り直し時に、作り直す前の状態を保存するため保持する) */
