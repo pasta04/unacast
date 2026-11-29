@@ -14,6 +14,7 @@ import { SherpaStt } from './sections/SherpaStt';
 import { NgWord } from './sections/NgWord';
 import { Other } from './sections/Other';
 import { ChatWindowStyle } from './sections/ChatWindowStyle';
+import { StreamDeck } from './sections/StreamDeck';
 import { AlertDialog, ConfirmStopDialog } from './Dialogs';
 import type { SectionId } from './sections';
 import { useAppStore } from './store';
@@ -32,6 +33,7 @@ const sectionRenderers: Record<Exclude<SectionId, 'all'>, React.FC> = {
   ngword: NgWord,
   other: Other,
   chatWindowStyle: ChatWindowStyle,
+  streamDeck: StreamDeck,
 };
 
 const SectionContent: React.FC<{ selected: SectionId }> = ({ selected }) => {
@@ -48,7 +50,7 @@ const SectionContent: React.FC<{ selected: SectionId }> = ({ selected }) => {
         <SherpaStt />
         <NgWord />
         <Other />
-        {/* チャットウィンドウのスタイルは手元だけに効く設定で面積も大きいため、全設定には含めない (サイドバーから開く) */}
+        {/* チャットウィンドウのスタイルと Stream Deck 連携は手元だけに効く設定のため、全設定には含めない (サイドバーから開く) */}
       </>
     );
   }

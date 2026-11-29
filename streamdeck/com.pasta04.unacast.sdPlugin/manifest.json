@@ -1,0 +1,128 @@
+{
+  "Name": "unacast",
+  "Version": "0.1.0.0",
+  "Author": "pasta04",
+  "Description": "unacast (掲示板・配信コメントの表示・読み上げツール) を Stream Deck から操作します。unacast の設定の「Stream Deck 連携」を有効にしてください。",
+  "URL": "https://github.com/pasta04/unacast",
+  "Category": "unacast",
+  "CategoryIcon": "imgs/plugin/category-icon",
+  "Icon": "imgs/plugin/marketplace",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24"
+  },
+  "UUID": "com.pasta04.unacast",
+  "Actions": [
+    {
+      "Name": "サーバー起動・停止",
+      "UUID": "com.pasta04.unacast.server",
+      "Icon": "imgs/actions/server/icon",
+      "Tooltip": "停止中に押すとサーバーを起動し、起動中に長押し (1秒) すると停止します。",
+      "PropertyInspectorPath": "ui/common.html",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/actions/server/key"
+        }
+      ]
+    },
+    {
+      "Name": "読み上げ中断",
+      "UUID": "com.pasta04.unacast.speech-stop",
+      "Icon": "imgs/actions/speech/icon",
+      "Tooltip": "読み上げを中断して次へ進みます。読み上げ中は赤く表示します。",
+      "PropertyInspectorPath": "ui/common.html",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/actions/speech/key"
+        }
+      ]
+    },
+    {
+      "Name": "チャットウィンドウの表示",
+      "UUID": "com.pasta04.unacast.chat-window",
+      "Icon": "imgs/actions/chat-window/icon",
+      "Tooltip": "チャットウィンドウの最前面・枠なし透過・クリック透過を切り替えます。",
+      "PropertyInspectorPath": "ui/chat-window.html",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/actions/chat-window/key"
+        }
+      ]
+    },
+    {
+      "Name": "取得先",
+      "UUID": "com.pasta04.unacast.source",
+      "Icon": "imgs/actions/source/icon",
+      "Tooltip": "取得先の接続状態を表示し、押すと配信画面に表示するかを切り替えます。",
+      "PropertyInspectorPath": "ui/source.html",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/actions/source/key"
+        }
+      ]
+    },
+    {
+      "Name": "音量",
+      "UUID": "com.pasta04.unacast.volume",
+      "Icon": "imgs/actions/volume/icon",
+      "Tooltip": "読み上げ・着信音の音量をダイヤルで変えます。",
+      "PropertyInspectorPath": "ui/volume.html",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "TriggerDescription": {
+          "Rotate": "音量",
+          "Push": "読み上げ中断 / 着信音 ON・OFF",
+          "Touch": "読み上げ中断 / 着信音 ON・OFF"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/actions/volume/key"
+        }
+      ]
+    },
+    {
+      "Name": "スレ状況",
+      "UUID": "com.pasta04.unacast.thread",
+      "Icon": "imgs/actions/thread/icon",
+      "Tooltip": "スレタイトルとレス数を表示します。押すとスレッドブラウザを開きます。",
+      "PropertyInspectorPath": "ui/common.html",
+      "Controllers": ["Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "TriggerDescription": {
+          "Push": "スレッドブラウザを開く",
+          "Touch": "スレッドブラウザを開く"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/actions/thread/key"
+        }
+      ]
+    }
+  ]
+}

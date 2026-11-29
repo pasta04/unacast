@@ -54,6 +54,11 @@ class BouyomiChan {
    */
   private prefix = '';
 
+  /** 音量を変える (-1: 棒読みちゃん画面上の設定) */
+  setVolume(volume: number) {
+    this.volume = volume;
+  }
+
   /**
    * @param message 棒読みちゃんに読み上げてもらう文章
    */

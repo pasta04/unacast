@@ -3,7 +3,8 @@ import { Box, Button, Link, TextField, Typography } from '@mui/material';
 import electron from 'electron';
 import { useAppStore } from './store';
 import { SpeechStopButton } from './SpeechStopButton';
-import { sendApplyConfig, sendChatWindowCss, sendCommentTest, sendStartServer } from './ipc';
+import { sendApplyConfig, sendChatWindowCss, sendCommentTest } from './ipc';
+import { startServer } from './serverActions';
 
 const intOrZero = (raw: string) => {
   const v = parseInt(raw, 10);
@@ -17,7 +18,6 @@ export const HeaderBar: React.FC = () => {
   const persist = useAppStore((s) => s.persist);
   const markApplied = useAppStore((s) => s.markApplied);
   const isServerRunning = useAppStore((s) => s.isServerRunning);
-  const setServerRunning = useAppStore((s) => s.setServerRunning);
   const setConfirmStopOpen = useAppStore((s) => s.setConfirmStopOpen);
   const isConfigReady = useAppStore((s) => s.isConfigReady);
   const audioDeviceLoadStatus = useAppStore((s) => s.audioDeviceLoadStatus);
@@ -32,12 +32,7 @@ export const HeaderBar: React.FC = () => {
   };
 
   const handleStart = () => {
-    if (!config.port) return;
-    persist();
-    sendStartServer(useAppStore.getState().config);
-    sendChatWindowCss(useAppStore.getState().config.chatWindowCss);
-    markApplied();
-    setServerRunning(true);
+    startServer();
   };
 
   const handleStop = () => {

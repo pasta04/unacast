@@ -36,6 +36,9 @@ const broadcast = () => {
   }
 };
 
+/** 読み上げ中か */
+export const isSpeechActive = () => current !== null;
+
 /** 読み子の発話を止める処理を登録する */
 export const setSpeechStopHandler = (handler: () => void) => {
   stopHandler = handler;

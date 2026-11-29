@@ -11,8 +11,9 @@ import MicIcon from '@mui/icons-material/Mic';
 import TuneIcon from '@mui/icons-material/Tune';
 import BlockIcon from '@mui/icons-material/Block';
 import PaletteIcon from '@mui/icons-material/Palette';
+import GridViewIcon from '@mui/icons-material/GridView';
 
-export type SectionId = 'all' | 'sources' | 'fetch' | 'display' | 'chatWindowStyle' | 'sound' | 'yomiko' | 'aamode' | 'translate' | 'sherpaStt' | 'ngword' | 'other';
+export type SectionId = 'all' | 'sources' | 'fetch' | 'display' | 'chatWindowStyle' | 'streamDeck' | 'sound' | 'yomiko' | 'aamode' | 'translate' | 'sherpaStt' | 'ngword' | 'other';
 
 export type SectionDef = {
   id: SectionId;
@@ -36,4 +37,5 @@ export const sections: SectionDef[] = [
   { id: 'other', label: 'その他', icon: <TuneIcon /> },
   // 手元のチャットウィンドウにだけ効く設定。配信に関わる設定と分けるため区切って末尾に置く (全設定には含めない)
   { id: 'chatWindowStyle', label: 'チャットウィンドウのスタイル', icon: <PaletteIcon />, dividerBefore: true },
+  { id: 'streamDeck', label: 'Stream Deck 連携', icon: <GridViewIcon /> },
 ];

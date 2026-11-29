@@ -28,6 +28,8 @@ const ignore = [
   '^/unacast-win32-x64($|/)',
   '^/unacast-darwin-x64($|/)',
   '^/src($|/)',
+  // Stream Deck プラグインは別の配布物 (.streamDeckPlugin) なのでアプリに含めない
+  '^/streamdeck($|/)',
   '^/\\.eslintrc\\.json$',
   '^/eslint\\.config\\.mjs$',
   '^/\\.gitignore$',

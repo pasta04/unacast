@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>unacast</title>
+    <script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
+  </head>
+  <body>
+    <sdpi-item label="切り替える表示">
+      <sdpi-select setting="mode" default="clickThrough">
+        <option value="alwaysOnTop">最前面</option>
+        <option value="frameless">枠なし・背景透過</option>
+        <option value="clickThrough">クリック透過</option>
+      </sdpi-select>
+    </sdpi-item>
+    <sdpi-item label="unacast のポート">
+      <sdpi-textfield setting="port" global placeholder="3940" pattern="[0-9]*"></sdpi-textfield>
+    </sdpi-item>
+    <sdpi-item label="">
+      <p style="margin: 0; font-size: 11px">unacast の設定の「Stream Deck 連携」の待ち受けポートと同じ値にします (全ボタン共通)。</p>
+    </sdpi-item>
+  </body>
+</html>

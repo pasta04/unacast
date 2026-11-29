@@ -58,6 +58,9 @@ let aWss: ReturnType<expressWs.Instance['getWss']>;
  */
 const displayClients: Set<import('ws').WebSocket> = new Set();
 
+/** 配信画面 (OBS のブラウザソースなど) の接続数 */
+export const getDisplayClientCount = () => displayClients.size;
+
 let serverId = 0;
 
 /**
@@ -161,6 +164,7 @@ ipcMain.on(electronEvent.APPLY_CONFIG, async (event: any, config: (typeof global
     voiceVox.speaker = config.voicevox?.speakerAndStyle || '';
     voiceVox.volume = config.bouyomiVolume;
   }
+  if (bouyomi) bouyomi.setVolume(config.bouyomiVolume);
 });
 
 /**
