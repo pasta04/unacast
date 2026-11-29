@@ -3,7 +3,7 @@ import { Box, Button, Link, TextField, Typography } from '@mui/material';
 import electron from 'electron';
 import { useAppStore } from './store';
 import { SpeechStopButton } from './SpeechStopButton';
-import { sendApplyConfig, sendChatWindowCss, sendCommentTest, sendStartServer } from './ipc';
+import { invokeStartServer, sendApplyConfig, sendChatWindowCss, sendCommentTest } from './ipc';
 
 const intOrZero = (raw: string) => {
   const v = parseInt(raw, 10);
@@ -21,6 +21,9 @@ export const HeaderBar: React.FC = () => {
   const setConfirmStopOpen = useAppStore((s) => s.setConfirmStopOpen);
   const isConfigReady = useAppStore((s) => s.isConfigReady);
   const audioDeviceLoadStatus = useAppStore((s) => s.audioDeviceLoadStatus);
+  const openAlert = useAppStore((s) => s.openAlert);
+  /** 起動を要求してから、待ち受けの成否が分かるまでの間 */
+  const [isStarting, setStarting] = React.useState(false);
 
   const isDirty = React.useMemo(() => JSON.stringify(config) !== JSON.stringify(appliedConfig), [config, appliedConfig]);
 
@@ -31,13 +34,25 @@ export const HeaderBar: React.FC = () => {
     markApplied();
   };
 
-  const handleStart = () => {
-    if (!config.port) return;
+  const handleStart = async () => {
+    if (!config.port || isStarting) return;
     persist();
-    sendStartServer(useAppStore.getState().config);
-    sendChatWindowCss(useAppStore.getState().config.chatWindowCss);
-    markApplied();
-    setServerRunning(true);
+    setStarting(true);
+    try {
+      const result = await invokeStartServer(useAppStore.getState().config);
+      if (!result.ok) {
+        // 待ち受けに失敗した。main 側は起動していない状態に戻っている
+        openAlert(result.message);
+        return;
+      }
+      sendChatWindowCss(useAppStore.getState().config.chatWindowCss);
+      markApplied();
+      setServerRunning(true);
+    } catch (e) {
+      openAlert(`サーバーを起動できませんでした。${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setStarting(false);
+    }
   };
 
   const handleStop = () => {
@@ -60,7 +75,7 @@ export const HeaderBar: React.FC = () => {
         <Button variant="contained" disabled={!isConfigReady || !isDirty} onClick={handleApply}>
           適用
         </Button>
-        <Button variant="contained" color="primary" disabled={!isConfigReady || isServerRunning} onClick={handleStart}>
+        <Button variant="contained" color="primary" disabled={!isConfigReady || isServerRunning || isStarting} onClick={handleStart}>
           サーバー起動
         </Button>
         <Button variant="contained" color="primary" disabled={!isServerRunning} onClick={handleStop}>

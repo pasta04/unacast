@@ -23,7 +23,7 @@ import { CommentItem, ImageItem } from './youtube-chat/parser';
 import bouyomiChan from './bouyomi-chan';
 import VoiceVoxClient from './voicevox';
 import { spawn } from 'child_process';
-import { electronEvent } from './const';
+import { electronEvent, StartServerResult } from './const';
 import NiconamaComment from './niconama';
 import TwicasComment from './twicas';
 import JpnknFast from './jpnkn';
@@ -34,8 +34,77 @@ import { recordConnectionError, recordConnectionSuccess, resetAllConnectionError
 /** express の app インスタンス。サーバ起動中のみ値を持ち、STOP_SERVER で null に戻る */
 let app: expressWs.Instance['app'] | null = null;
 
-// サーバーをグローバル変数にセットできるようにする（サーバー停止処理のため）
-let server: http.Server;
+// サーバーをグローバル変数にセットできるようにする（サーバー停止処理のため）。待ち受け中のみ値を持つ
+let server: http.Server | null = null;
+
+/**
+ * サーバーの起動・停止を1つずつ順に実行するためのキュー。
+ * 停止 (待ち受けを閉じる) が終わる前に次の起動が走らないようにする。
+ */
+let serverLifecycle: Promise<unknown> = Promise.resolve();
+const runServerLifecycle = <T>(task: () => Promise<T>): Promise<T> => {
+  const result = serverLifecycle.then(task);
+  serverLifecycle = result.catch(() => undefined);
+  return result;
+};
+
+/** 待ち受けに失敗した時に、ユーザーに見せる文言 */
+const listenErrorMessage = (err: NodeJS.ErrnoException, port: number): string => {
+  switch (err.code) {
+    case 'EADDRINUSE':
+      return `ポート ${port} はほかのアプリが使っています。そのアプリを終了するか、待ち受けポートを変えてから起動してください。`;
+    case 'EACCES':
+      return `ポート ${port} で待ち受ける権限がありません。待ち受けポートを変えてから起動してください。`;
+    default:
+      return `ポート ${port} で待ち受けられませんでした (${err.code ?? err.message})。`;
+  }
+};
+
+/**
+ * 指定したポートで待ち受け、listening / error のどちらかが起きるまで待つ。
+ * express-ws の WebSocketServer は http サーバーの error をそのまま emit し直すため、
+ * そちらにもリスナーを付けておかないと、待ち受けの失敗が uncaughtException になる。
+ */
+const listenServer = (instance: expressWs.Instance, port: number): Promise<http.Server> =>
+  new Promise((resolve, reject) => {
+    const wss = instance.getWss();
+    const onWssError = (err: Error) => log.error('[startServer] websocket server error', err);
+    wss.on('error', onWssError);
+    const httpServer = instance.app.listen(port);
+    const onError = (err: Error) => {
+      httpServer.removeListener('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      httpServer.removeListener('error', onError);
+      // 待ち受け開始後のエラーは記録だけする
+      httpServer.on('error', (err) => log.error('[startServer] http server error', err));
+      resolve(httpServer);
+    };
+    httpServer.once('error', onError);
+    httpServer.once('listening', onListening);
+  });
+
+/**
+ * 待ち受けを閉じ、配信画面などからの接続も切る。
+ * ws の close() は接続中のクライアントを切らないので、terminate してから閉じる。
+ */
+const closeServer = async () => {
+  const httpServer = server;
+  const wss = aWss;
+  server = null;
+  if (wss) {
+    for (const client of wss.clients) client.terminate();
+    wss.close();
+  }
+  displayClients.clear();
+  if (!httpServer?.listening) return;
+  await new Promise<void>((resolve) => {
+    httpServer.close(() => resolve());
+    // keep-alive で残っている HTTP 接続も切る (close() は接続が残っていると callback を呼ばない)
+    httpServer.closeAllConnections();
+  });
+};
 
 /** 棒読みちゃんインスタンス */
 let bouyomi: bouyomiChan;
@@ -166,7 +235,12 @@ ipcMain.on(electronEvent.APPLY_CONFIG, async (event: any, config: (typeof global
 /**
  * サーバー起動
  */
-ipcMain.on(electronEvent.START_SERVER, async (event: any, config: (typeof globalThis)['config']) => {
+const startServer = async (config: (typeof globalThis)['config']): Promise<StartServerResult> => {
+  if (server) {
+    log.warn('[startServer] already running');
+    return { ok: false, message: 'サーバーはすでに起動しています。' };
+  }
+
   globalThis.electron.chatWindow.webContents.send(electronEvent.CLEAR_COMMENT);
   globalThis.electron.translateWindow.webContents.send(electronEvent.CLEAR_COMMENT);
   globalThis.electron.threadNumber = 0;
@@ -194,6 +268,21 @@ ipcMain.on(electronEvent.START_SERVER, async (event: any, config: (typeof global
 
   log.debug('[startServer]設定値 = ');
   log.debug(globalThis.config);
+
+  // 指定したポートで待ち受け開始。コメントの取得などを始める前に成否を確かめ、
+  // 失敗した時は何も始めずに、起動していない状態へ戻して理由を返す。
+  // (ルートは待ち受け開始後に足しても有効。express-ws の upgrade 処理も登録順に依らない)
+  try {
+    server = await listenServer(expressInstance, config.port);
+    log.debug('[startServer] start server on port:' + config.port);
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    log.error(`[startServer] listen failed on port:${config.port}`, err);
+    aWss.close();
+    app = null;
+    setNotifyCallback(null);
+    return { ok: false, message: listenErrorMessage(err, config.port) };
+  }
 
   app.get('/', (req: Request, res: Response) => {
     res.render('server', config);
@@ -540,13 +629,13 @@ ipcMain.on(electronEvent.START_SERVER, async (event: any, config: (typeof global
   // 上の /ws (配信画面向け出力) とは方向が逆なので別パスで分離している。
   registerExternalApiRoutes(app);
 
-  // 指定したポートで待ち受け開始
-  server = app.listen(config.port, () => {
-    log.debug('[startServer] start server on port:' + config.port);
-  });
-  // 成功メッセージ返却
-  event.returnValue = 'success';
-});
+  return { ok: true };
+};
+
+/**
+ * サーバー起動。待ち受けの成否を確かめてから結果を返す
+ */
+ipcMain.handle(electronEvent.START_SERVER, (_event, config: (typeof globalThis)['config']): Promise<StartServerResult> => runServerLifecycle(() => startServer(config)));
 
 ipcMain.on(electronEvent.COMMENT_TEST, async (event: any, config: (typeof globalThis)['config']) => {
   globalThis.config = config;
@@ -740,13 +829,11 @@ const startYoutubeChat = async () => {
 /**
  * サーバー停止
  */
-ipcMain.on(electronEvent.STOP_SERVER, (event) => {
+const stopServer = async () => {
   log.debug('[startServer] server stop');
-  server.close();
-  aWss.close();
-  displayClients.clear();
-  app = null as any;
-  event.returnValue = 'stop';
+  // 待ち受けを閉じ始める。閉じ終わるのを待つのは、ほかの停止処理を済ませた後 (この関数の最後)
+  const closing = closeServer();
+  app = null;
 
   // キュー処理停止
   isExecuteQue = false;
@@ -803,7 +890,16 @@ ipcMain.on(electronEvent.STOP_SERVER, (event) => {
   // 連続通信エラー検知の停止 (停止後に飛んでくる close 等で誤通知しないよう callback も外す)
   setNotifyCallback(null);
   resetAllConnectionErrors();
-});
+
+  // ポートを放し終えてから返す (直後の起動で EADDRINUSE にならないように)
+  await closing;
+  log.debug('[startServer] server stopped');
+};
+
+/**
+ * サーバー停止。待ち受けを閉じ終えてから resolve する
+ */
+ipcMain.handle(electronEvent.STOP_SERVER, (): Promise<void> => runServerLifecycle(stopServer));
 
 /** デフォルトネームを取得済みのスレURL (スレが変わった時だけ再取得するためのガード) */
 let bbsDefaultNameFetchedFor = '';

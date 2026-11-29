@@ -1,6 +1,6 @@
 import electron from 'electron';
 import electronlog from 'electron-log/renderer';
-import { electronEvent } from '../../main/const';
+import { electronEvent, type StartServerResult } from '../../main/const';
 import { sleep } from '../../main/util';
 import { useAppStore } from './store';
 import type { AppConfig } from './config';
@@ -253,13 +253,11 @@ export const sendApplyConfig = (config: AppConfig) => {
   ipcRenderer.send(electronEvent.APPLY_CONFIG, config);
 };
 
-export const sendStartServer = (config: AppConfig) => {
-  return ipcRenderer.sendSync(electronEvent.START_SERVER, config);
-};
+/** サーバー起動。待ち受けの成否が分かってから resolve する */
+export const invokeStartServer = (config: AppConfig): Promise<StartServerResult> => ipcRenderer.invoke(electronEvent.START_SERVER, config);
 
-export const sendStopServer = () => {
-  return ipcRenderer.sendSync(electronEvent.STOP_SERVER);
-};
+/** サーバー停止。待ち受けを閉じ終えてから resolve する */
+export const invokeStopServer = (): Promise<void> => ipcRenderer.invoke(electronEvent.STOP_SERVER);
 
 export const sendCommentTest = (config: AppConfig) => {
   ipcRenderer.send(electronEvent.COMMENT_TEST, config);
