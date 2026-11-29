@@ -227,6 +227,9 @@ export const subscribeChatWindowMode = (listener: (mode: ChatWindowMode) => void
   };
 };
 
+/** カメラ列挙で詰まった Video Capture サービスを止める。止めたプロセスの数が返る */
+export const invokeRestartVideoCaptureService = (): Promise<number> => ipcRenderer.invoke(electronEvent.RESTART_VIDEO_CAPTURE_SERVICE);
+
 /** リモート操作 (Stream Deck 連携) の受け口の状態を取得する */
 export const invokeGetRemoteControlStatus = (): Promise<RemoteControlStatus> => ipcRenderer.invoke(electronEvent.GET_REMOTE_CONTROL_STATUS);
 
