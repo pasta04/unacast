@@ -47,6 +47,14 @@ export const electronEvent = {
   GET_CHAT_WINDOW_MODE: 'get-chat-window-mode',
   SET_CHAT_WINDOW_MODE: 'set-chat-window-mode',
   CHAT_WINDOW_MODE_UPDATED: 'chat-window-mode-updated',
+  /** Stream Deck などからのリモート操作: 受け口の状態取得・設定変更・状態変更通知 */
+  GET_REMOTE_CONTROL_STATUS: 'get-remote-control-status',
+  SET_REMOTE_CONTROL_SETTINGS: 'set-remote-control-settings',
+  REMOTE_CONTROL_STATUS_UPDATED: 'remote-control-status-updated',
+  /** リモート操作: 設定画面が持つ状態を main へ送る (renderer → main) */
+  REMOTE_RENDERER_STATE: 'remote-renderer-state',
+  /** リモート操作: 設定画面で実行する操作 (サーバー起動・停止、設定の変更など) (main → renderer) */
+  REMOTE_COMMAND: 'remote-command',
   /** YouTube へのログイン (ボット確認の対処用) のログイン・ログアウト・状態取得・状態変更通知 */
   YOUTUBE_LOGIN: 'youtube-login',
   YOUTUBE_LOGOUT: 'youtube-logout',

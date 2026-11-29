@@ -64,30 +64,36 @@ const notify = () => {
 };
 
 /**
+ * モードを変更する。設定画面・チャットウィンドウの右クリックメニュー・Stream Deck から呼ばれる。
+ * @returns 変更後のモード
+ */
+export const setChatWindowMode = async (patch: Partial<ChatWindowMode>): Promise<ChatWindowMode> => {
+  const prev = mode;
+  mode = {
+    alwaysOnTop: typeof patch?.alwaysOnTop === 'boolean' ? patch.alwaysOnTop : prev.alwaysOnTop,
+    frameless: typeof patch?.frameless === 'boolean' ? patch.frameless : prev.frameless,
+    clickThrough: typeof patch?.clickThrough === 'boolean' ? patch.clickThrough : prev.clickThrough,
+  };
+  log.info(`[set] ${JSON.stringify(mode)}`);
+  store?.set('chatWindowMode', { alwaysOnTop: mode.alwaysOnTop, frameless: mode.frameless });
+
+  if (mode.frameless !== prev.frameless) {
+    // 作り直したウィンドウには作成時に全モードが反映される
+    await recreateChatWindow();
+  } else {
+    const win = globalThis.electron?.chatWindow;
+    if (win && !win.isDestroyed()) applyChatWindowRuntimeMode(win);
+  }
+  notify();
+  return getChatWindowMode();
+};
+
+/**
  * IPC ハンドラを登録する。
  * @param recreate 枠なし/背景透過の切り替え時にチャットウィンドウを作り直す関数
  */
 export const registerChatWindowModeHandlers = (recreate: () => Promise<void>) => {
   recreateChatWindow = recreate;
   ipcMain.handle(electronEvent.GET_CHAT_WINDOW_MODE, () => getChatWindowMode());
-  ipcMain.handle(electronEvent.SET_CHAT_WINDOW_MODE, async (_event, patch: Partial<ChatWindowMode>) => {
-    const prev = mode;
-    mode = {
-      alwaysOnTop: typeof patch?.alwaysOnTop === 'boolean' ? patch.alwaysOnTop : prev.alwaysOnTop,
-      frameless: typeof patch?.frameless === 'boolean' ? patch.frameless : prev.frameless,
-      clickThrough: typeof patch?.clickThrough === 'boolean' ? patch.clickThrough : prev.clickThrough,
-    };
-    log.info(`[set] ${JSON.stringify(mode)}`);
-    store?.set('chatWindowMode', { alwaysOnTop: mode.alwaysOnTop, frameless: mode.frameless });
-
-    if (mode.frameless !== prev.frameless) {
-      // 作り直したウィンドウには作成時に全モードが反映される
-      await recreateChatWindow();
-    } else {
-      const win = globalThis.electron?.chatWindow;
-      if (win && !win.isDestroyed()) applyChatWindowRuntimeMode(win);
-    }
-    notify();
-    return getChatWindowMode();
-  });
+  ipcMain.handle(electronEvent.SET_CHAT_WINDOW_MODE, (_event, patch: Partial<ChatWindowMode>) => setChatWindowMode(patch));
 };

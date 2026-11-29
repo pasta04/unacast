@@ -3,7 +3,8 @@ import { Box, Button, Link, TextField, Typography } from '@mui/material';
 import electron from 'electron';
 import { useAppStore } from './store';
 import { SpeechStopButton } from './SpeechStopButton';
-import { invokeStartServer, sendApplyConfig, sendChatWindowCss, sendCommentTest } from './ipc';
+import { sendApplyConfig, sendChatWindowCss, sendCommentTest } from './ipc';
+import { startServer } from './serverActions';
 
 const intOrZero = (raw: string) => {
   const v = parseInt(raw, 10);
@@ -17,13 +18,10 @@ export const HeaderBar: React.FC = () => {
   const persist = useAppStore((s) => s.persist);
   const markApplied = useAppStore((s) => s.markApplied);
   const isServerRunning = useAppStore((s) => s.isServerRunning);
-  const setServerRunning = useAppStore((s) => s.setServerRunning);
   const setConfirmStopOpen = useAppStore((s) => s.setConfirmStopOpen);
   const isConfigReady = useAppStore((s) => s.isConfigReady);
   const audioDeviceLoadStatus = useAppStore((s) => s.audioDeviceLoadStatus);
-  const openAlert = useAppStore((s) => s.openAlert);
-  /** 起動を要求してから、待ち受けの成否が分かるまでの間 */
-  const [isStarting, setStarting] = React.useState(false);
+  const isStarting = useAppStore((s) => s.isServerStarting);
 
   const isDirty = React.useMemo(() => JSON.stringify(config) !== JSON.stringify(appliedConfig), [config, appliedConfig]);
 
@@ -34,25 +32,8 @@ export const HeaderBar: React.FC = () => {
     markApplied();
   };
 
-  const handleStart = async () => {
-    if (!config.port || isStarting) return;
-    persist();
-    setStarting(true);
-    try {
-      const result = await invokeStartServer(useAppStore.getState().config);
-      if (!result.ok) {
-        // 待ち受けに失敗した。main 側は起動していない状態に戻っている
-        openAlert(result.message);
-        return;
-      }
-      sendChatWindowCss(useAppStore.getState().config.chatWindowCss);
-      markApplied();
-      setServerRunning(true);
-    } catch (e) {
-      openAlert(`サーバーを起動できませんでした。${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setStarting(false);
-    }
+  const handleStart = () => {
+    void startServer();
   };
 
   const handleStop = () => {

@@ -1,21 +1,15 @@
 import * as React from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { useAppStore } from './store';
-import { invokeStopServer } from './ipc';
+import { stopServer } from './serverActions';
 
 export const ConfirmStopDialog: React.FC = () => {
   const open = useAppStore((s) => s.confirmStopOpen);
   const setOpen = useAppStore((s) => s.setConfirmStopOpen);
-  const setServerRunning = useAppStore((s) => s.setServerRunning);
 
-  const handleOk = async () => {
+  const handleOk = () => {
     setOpen(false);
-    // ポートを放し終えてから「停止中」に戻す (直後の起動で EADDRINUSE にならないように)
-    try {
-      await invokeStopServer();
-    } finally {
-      setServerRunning(false);
-    }
+    void stopServer();
   };
 
   return (

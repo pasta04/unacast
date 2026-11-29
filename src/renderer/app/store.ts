@@ -40,6 +40,8 @@ export type StoreState = {
   audioInputs: AudioInputDevice[] | null;
   /** サーバ起動中かどうか */
   isServerRunning: boolean;
+  /** サーバーの起動を要求してから、待ち受けの成否が分かるまでの間 */
+  isServerStarting: boolean;
   /** 適用ボタンが押せるか */
   isConfigReady: boolean;
   /**
@@ -74,6 +76,7 @@ export type StoreState = {
   setAudioInputs: (devices: AudioInputDevice[] | null) => void;
 
   setServerRunning: (running: boolean) => void;
+  setServerStarting: (starting: boolean) => void;
   setConfigReady: (ready: boolean) => void;
   setAudioDeviceLoadStatus: (status: 'loading' | 'ready' | 'gaveUp') => void;
 
@@ -118,6 +121,7 @@ export const useAppStore = create<StoreState>((set, get) => ({
   audioOutputs: null,
   audioInputs: null,
   isServerRunning: false,
+  isServerStarting: false,
   isConfigReady: false,
   audioDeviceLoadStatus: 'loading' as const,
   alert: { open: false, message: '' },
@@ -163,6 +167,7 @@ export const useAppStore = create<StoreState>((set, get) => ({
   setAudioInputs: (devices) => set({ audioInputs: devices }),
 
   setServerRunning: (running) => set({ isServerRunning: running }),
+  setServerStarting: (starting) => set({ isServerStarting: starting }),
   setConfigReady: (ready) => set({ isConfigReady: ready }),
   setAudioDeviceLoadStatus: (status) => set({ audioDeviceLoadStatus: status }),
 

@@ -1,7 +1,7 @@
 name: Release
 
 # 手動で起動するリリース。package.json の version をタグ名にして、
-# Windows 版 (通常版・unpack 版) をビルドし、タグ付きのリリースを作成して zip を添付する。
+# Windows 版 (通常版・unpack 版) と Stream Deck プラグインをビルドし、タグ付きのリリースを作成して添付する。
 # 手順: package.json の version を上げて master にマージ → このワークフローを master で実行する。
 on:
   workflow_dispatch:
@@ -81,6 +81,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path unacast-win32-x64 -DestinationPath "$env:RUNNER_TEMP/unacast-win32-x64_unpack.zip"
           Get-ChildItem $env:RUNNER_TEMP -Filter *.zip | ForEach-Object { Write-Output ("{0}: {1:N0} bytes" -f $_.Name, $_.Length) }
+      # Stream Deck プラグインのバージョンは本体に合わせる (プラグインは 4 桁なので末尾に .0 を付ける)
+      - name: Build (Stream Deck plugin)
+        working-directory: streamdeck
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx streamdeck pack com.pasta04.unacast.sdPlugin --output "$env:RUNNER_TEMP" --version "$env:VERSION.0" --force --no-update-check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "$env:RUNNER_TEMP/com.pasta04.unacast.streamDeckPlugin" | ForEach-Object { Write-Output ("{0}: {1:N0} bytes" -f $_.Name, $_.Length) }
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,5 +104,5 @@ jobs:
         run: |
           Set-Content -Path "$env:RUNNER_TEMP/release-notes.md" -Value $env:RELEASE_NOTES -Encoding utf8
           # タグはまだ無いので、gh がこのコミットにタグを作る
-          gh release create $env:VERSION "$env:RUNNER_TEMP/unacast-win32-x64.zip" "$env:RUNNER_TEMP/unacast-win32-x64_unpack.zip" --target '${{ github.sha }}' --title $env:RELEASE_TITLE --notes-file "$env:RUNNER_TEMP/release-notes.md"
+          gh release create $env:VERSION "$env:RUNNER_TEMP/unacast-win32-x64.zip" "$env:RUNNER_TEMP/unacast-win32-x64_unpack.zip" "$env:RUNNER_TEMP/com.pasta04.unacast.streamDeckPlugin" --target '${{ github.sha }}' --title $env:RELEASE_TITLE --notes-file "$env:RUNNER_TEMP/release-notes.md"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

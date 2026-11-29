@@ -6,6 +6,7 @@ import { useAppStore } from './store';
 import type { AppConfig } from './config';
 import type { ChatWindowMode } from '../../main/chatWindowMode';
 import type { YoutubeLoginState } from '../../main/youtube-chat/youtubeAuth';
+import type { RemoteControlSettings, RemoteControlStatus } from '../../main/remoteControl';
 
 const log = electronlog.scope('renderer-react');
 
@@ -228,6 +229,22 @@ export const subscribeChatWindowMode = (listener: (mode: ChatWindowMode) => void
 
 /** カメラ列挙で詰まった Video Capture サービスを止める。止めたプロセスの数が返る */
 export const invokeRestartVideoCaptureService = (): Promise<number> => ipcRenderer.invoke(electronEvent.RESTART_VIDEO_CAPTURE_SERVICE);
+
+/** リモート操作 (Stream Deck 連携) の受け口の状態を取得する */
+export const invokeGetRemoteControlStatus = (): Promise<RemoteControlStatus> => ipcRenderer.invoke(electronEvent.GET_REMOTE_CONTROL_STATUS);
+
+/** リモート操作の受け口の設定 (有効/無効・ポート) を変える。変更後の状態が返る */
+export const invokeSetRemoteControlSettings = (patch: Partial<RemoteControlSettings>): Promise<RemoteControlStatus> =>
+  ipcRenderer.invoke(electronEvent.SET_REMOTE_CONTROL_SETTINGS, patch);
+
+/** リモート操作の受け口の状態の変化 (接続数など) を購読する。戻り値で購読を解除する */
+export const subscribeRemoteControlStatus = (listener: (status: RemoteControlStatus) => void) => {
+  const handler = (_event: any, status: RemoteControlStatus) => listener(status);
+  ipcRenderer.on(electronEvent.REMOTE_CONTROL_STATUS_UPDATED, handler);
+  return () => {
+    ipcRenderer.removeListener(electronEvent.REMOTE_CONTROL_STATUS_UPDATED, handler);
+  };
+};
 
 /** YouTube のログイン画面を開く */
 export const invokeYoutubeLogin = (): Promise<void> => ipcRenderer.invoke(electronEvent.YOUTUBE_LOGIN);

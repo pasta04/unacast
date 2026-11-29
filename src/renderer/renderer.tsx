@@ -5,6 +5,7 @@ import { App } from './app/App';
 import { useAppStore } from './app/store';
 import { registerIpcSubscribers } from './app/ipc';
 import { registerContextMenu } from './app/contextMenu';
+import { initRemoteControl } from './app/remoteControl';
 import sherpaStt from './sherpaStt';
 
 const log = electronlog.scope('renderer-main');
@@ -21,6 +22,7 @@ const bootstrap = () => {
   registerIpcSubscribers();
   sherpaStt.registerIpcSubscribers();
   registerContextMenu();
+  initRemoteControl();
 
   const container = document.getElementById('root');
   if (!container) {
