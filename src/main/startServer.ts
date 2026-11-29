@@ -107,8 +107,27 @@ const closeServer = async () => {
   });
 };
 
-/** 棒読みちゃんインスタンス */
-let bouyomi: bouyomiChan;
+/** 棒読みちゃんインスタンス (getBouyomi で今の設定に合わせて作る) */
+let bouyomi: bouyomiChan | undefined;
+/** bouyomi を作った時のポート */
+let bouyomiPortInUse = 0;
+
+/**
+ * 今の設定の棒読みちゃんに送る部品。無い時やポートが変わった時は作り直す。
+ * サーバー起動時にだけ作ると、起動中に読み子を棒読みちゃんに切り替えて「適用」した時に部品が無く、
+ * 読み上げが届かなかった。棒読みちゃんへは送るたびにつなぐので、作り直しても困ることはない
+ */
+const getBouyomi = (): bouyomiChan | undefined => {
+  const port = globalThis.config?.bouyomiPort;
+  if (!port) return undefined;
+  if (!bouyomi || bouyomiPortInUse !== port) {
+    bouyomi = new bouyomiChan({ port });
+    bouyomiPortInUse = port;
+  }
+  // 音量 0 はコンストラクタでは無視されるので、ここで合わせる
+  bouyomi.setVolume(globalThis.config.bouyomiVolume);
+  return bouyomi;
+};
 
 /** VoiceVoxインスタンス */
 let voiceVox: VoiceVoxClient;
@@ -234,6 +253,7 @@ ipcMain.on(electronEvent.APPLY_CONFIG, async (event: any, config: (typeof global
     voiceVox.speaker = config.voicevox?.speakerAndStyle || '';
     voiceVox.volume = config.bouyomiVolume;
   }
+  // 読み子を棒読みちゃんに切り替えた時やポートを変えた時も、次の読み上げから今の設定で送る (getBouyomi)
   if (bouyomi) bouyomi.setVolume(config.bouyomiVolume);
 });
 
@@ -557,12 +577,7 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
     jpn.start();
   }
 
-  // 棒読みちゃん接続
-  if (config.typeYomiko === 'bouyomi' || config.typeYomikoStt === 'bouyomi') {
-    if (config.bouyomiPort) {
-      bouyomi = new bouyomiChan({ port: config.bouyomiPort, volume: config.bouyomiVolume });
-    }
-  }
+  // 棒読みちゃんに送る部品は、読み上げる時に今の設定で用意する (getBouyomi)
 
   // VoiceVox 接続
   if (config.typeYomiko === 'voicevox' || config.typeYomikoStt === 'voicevox') {
@@ -1348,8 +1363,9 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
       break;
     }
     case 'bouyomi': {
-      if (bouyomi) {
-        bouyomi.speak(msg);
+      const bouyomiClient = getBouyomi();
+      if (bouyomiClient) {
+        bouyomiClient.speak(msg);
         // 読み子が読んでる時間分相当待つ
         globalThis.electron.mainWindow.webContents.send(electronEvent.WAIT_YOMIKO_TIME, msg);
       } else {
@@ -1413,7 +1429,7 @@ setSpeechStopHandler(() => {
       voiceVox?.abort();
       break;
     case 'bouyomi':
-      bouyomi?.skip();
+      getBouyomi()?.skip();
       break;
     case 'tamiyasu':
       runTamiyasu(TAMIYASU_INTERRUPT_TEXT);
