@@ -158,7 +158,7 @@
       "UUID": "com.pasta04.unacast.comments",
       "Icon": "imgs/actions/comments/icon",
       "Tooltip": "受信したコメントをタッチスクリーンに表示します (チャットウィンドウと同じ内容)。並べて置くと、つなげて広く使います。",
-      "PropertyInspectorPath": "ui/common.html",
+      "PropertyInspectorPath": "ui/comments.html",
       "Controllers": [
         "Encoder"
       ],

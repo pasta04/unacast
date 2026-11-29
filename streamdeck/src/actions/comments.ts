@@ -1,6 +1,6 @@
 import { action, type Action, type DialDownEvent, type DialRotateEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent } from '@elgato/streamdeck';
 import { client } from '../client';
-import { commentsSegmentUrl, type CommentsCanvas } from '../commentsRender';
+import { commentsSegmentUrl, DEFAULT_COMMENT_FONT_SIZE, type CommentsCanvas } from '../commentsRender';
 import { UnacastAction } from './base';
 
 type Settings = Record<string, never>;
@@ -19,6 +19,11 @@ export class CommentsAction extends UnacastAction<Settings> {
   private readonly scrollBack = new Map<string, number>();
   /** ダイヤルごとの、最後に送った絵 */
   private readonly lastCanvas = new Map<string, string>();
+  /**
+   * コメントの文字の大きさ。並べたダイヤルは 1 枚のコメント欄としてつながるので、
+   * ダイヤルごとではなく全コメント表示で共通の設定 (グローバル設定) に持つ
+   */
+  private fontSize = DEFAULT_COMMENT_FONT_SIZE;
 
   constructor() {
     super();
@@ -29,6 +34,13 @@ export class CommentsAction extends UnacastAction<Settings> {
       }
       this.renderAll();
     });
+  }
+
+  /** 文字の大きさを変えて、全部描き直す */
+  setFontSize(fontSize: number) {
+    if (fontSize === this.fontSize) return;
+    this.fontSize = fontSize;
+    this.renderAll();
   }
 
   override async onWillAppear(ev: WillAppearEvent<Settings>) {
@@ -59,6 +71,7 @@ export class CommentsAction extends UnacastAction<Settings> {
       comments: client.comments,
       scrollBack: this.scrollBack.get(place.device) ?? 0,
       offlineText: client.connection === 'connected' ? undefined : client.connection === 'incompatible' ? 'unacast と版が違います' : 'unacast 未接続',
+      fontSize: this.fontSize,
     };
     const url = commentsSegmentUrl(canvas, index, group.length);
     if (this.lastCanvas.get(action.id) === url) return;
