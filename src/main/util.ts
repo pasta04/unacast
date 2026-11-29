@@ -116,7 +116,11 @@ export const judgeAaMessage = (messageList: UserComment[]) => {
   return messageList.map((message) => {
     let isAA = false;
     if (config.aamode.enable) {
-      if (config.aamode.condition.length <= message.text.length) isAA = true;
+      // 長さは、エモートや絵文字の画像タグ (<img ...>) を 1 文字として数える。
+      // タグのまま数えると、エモート 1 つが 100 文字ほどになり、エモートを並べただけのコメントが AA になってしまう。
+      // 改行タグなど、ほかの書き方の数え方は今まで通り (掲示板の AA の判定を変えないため)
+      const length = message.text.replace(/<img\b[^>]*>/gi, '□').length;
+      if (config.aamode.condition.length <= length) isAA = true;
       for (const word of config.aamode.condition.words) {
         if (message.text.includes(word)) isAA = true;
       }

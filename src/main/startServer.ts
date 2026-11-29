@@ -717,14 +717,18 @@ const startTwitchChat = async () => {
       const imgUrl = globalThis.electron.iconList.getTwitch();
       const name = escapeHtml(msg.displayName);
       let text = escapeHtml(msg.messageText);
-      // エモートを画像タグにする
+      // エモートを画像タグにする。alt にエモートの名前を入れておく
+      // (画像を出せない所、例えば Stream Deck のコメント表示では、この名前を文字で出す)
       if (globalThis.config.emoteAnimation) {
         msg.emotes.map((emote) => {
-          text = text.replace(emote.code, `<img src="https://static-cdn.jtvnw.net/emoticons/v2/${emote.id}/default/light/${globalThis.config.emoteSize}.0" />`);
+          text = text.replace(
+            emote.code,
+            `<img src="https://static-cdn.jtvnw.net/emoticons/v2/${emote.id}/default/light/${globalThis.config.emoteSize}.0" alt="${escapeHtml(emote.code)}" />`,
+          );
         });
       } else {
         msg.emotes.map((emote) => {
-          text = text.replace(emote.code, `<img src="https://static-cdn.jtvnw.net/emoticons/v1/${emote.id}/${globalThis.config.emoteSize}.0" />`);
+          text = text.replace(emote.code, `<img src="https://static-cdn.jtvnw.net/emoticons/v1/${emote.id}/${globalThis.config.emoteSize}.0" alt="${escapeHtml(emote.code)}" />`);
         });
       }
 
@@ -795,7 +799,8 @@ const startYoutubeChat = async () => {
           text += escapeHtml(txtItem);
         } else {
           const imageItem = message as ImageItem;
-          text += `<img src="${imageItem.url}" width="${24}" height="${24}" />`;
+          // alt に絵文字の名前 (:smile: など) を入れておく (画像を出せない所では、この名前を文字で出す)
+          text += `<img src="${imageItem.url}" width="${24}" height="${24}" alt="${escapeHtml(imageItem.alt ?? '')}" />`;
         }
       }
       // const text = escapeHtml((comment.message[0] as any).text);
