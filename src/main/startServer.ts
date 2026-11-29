@@ -925,12 +925,21 @@ const refreshBbsDefaultName = async (threadUrl: string) => {
   }
 };
 
+/**
+ * レス取得のループを続けてよいか。サーバーを止めた時 (threadIntervalEvent = false) と、
+ * 止めてすぐ起動し直した時 (serverId が新しくなる) は、古いループを止める
+ */
+const isResIntervalActive = (exeId: number) => threadIntervalEvent && exeId === serverId;
+
 const getResInterval = async (exeId: number) => {
+  // 待っている間にサーバーを止めていたら、次の取得はしない
+  if (!isResIntervalActive(exeId)) return;
+
   let resNum: number;
   let isfirst = false;
 
   // 板URLが未指定ならスキップ
-  if (!globalThis.config.url && threadIntervalEvent && exeId === serverId) {
+  if (!globalThis.config.url) {
     await sleep(globalThis.config.interval * 1000);
     getResInterval(exeId);
     return;
@@ -948,6 +957,8 @@ const getResInterval = async (exeId: number) => {
   }
 
   let result = await getBbsResponse(globalThis.config.url, resNum);
+  // 取得している間にサーバーを止めていたら、結果は使わない (表示・レス番号の更新・自動スレ立てや移動をしない)
+  if (!isResIntervalActive(exeId)) return;
   if (isfirst && result.length > 0) {
     const threadTitle = result[0].threadTitle as string;
     globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, { commentType: 'bbs', category: 'title', message: threadTitle });
@@ -987,7 +998,7 @@ const getResInterval = async (exeId: number) => {
 
   await notifyThreadResLimit();
 
-  if (threadIntervalEvent && exeId === serverId) {
+  if (isResIntervalActive(exeId)) {
     await sleep(globalThis.config.interval * 1000);
     getResInterval(exeId);
   }
@@ -1166,6 +1177,8 @@ const checkAutoMoveThread = async () => {
  * キューに溜まったコメントをブラウザに表示する
  */
 const taskScheduler = async (exeId: number) => {
+  // 待っている間にサーバーを止めていたら、何もしない
+  if (!(isExecuteQue && exeId === serverId)) return;
   if (globalThis.electron?.commentQueueList?.length > 0) {
     log.info(`[taskScheduler] ${globalThis.electron?.commentQueueList?.length}`);
     if (globalThis.config.commentProcessType === 0) {
@@ -1225,6 +1238,8 @@ const nextSchedulerDelayMs = (): number => {
  * キューに溜まったコメントをブラウザに表示する
  */
 const translateTaskScheduler = async (exeId: number) => {
+  // 待っている間にサーバーを止めていたら、何もしない
+  if (!(isExecuteQue && exeId === serverId)) return;
   if (globalThis.electron?.translateQueueList?.length > 0) {
     log.info(`[translateTaskScheduler] ${globalThis.electron?.translateQueueList?.length}`);
     // 1個ずつ
