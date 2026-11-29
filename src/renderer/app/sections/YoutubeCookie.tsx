@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from '@mui/material';
 import CookieIcon from '@mui/icons-material/Cookie';
-import { invokeGetYoutubeLoginState, invokeYoutubeClearCookies, invokeYoutubeImportCookies, subscribeYoutubeLoginState } from '../ipc';
+import { invokeGetYoutubeLoginState, invokeYoutubeClearCookies, invokeYoutubeImportCookies, invokeYoutubeTestLogin, subscribeYoutubeLoginState } from '../ipc';
 import { HelpPopover } from './common';
 
 /** 取り込める Cookie のファイルの大きさの上限 */
@@ -65,6 +65,20 @@ export const YoutubeCookie: React.FC = () => {
     }
   };
 
+  /** 取り込んだ Cookie で YouTube にログインした状態になっているかを試す */
+  const testLogin = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await invokeYoutubeTestLogin();
+      setMessage({ severity: result.ok ? 'success' : 'error', text: result.message });
+    } catch (e) {
+      setMessage({ severity: 'error', text: `試せませんでした。${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const stateText = loggedIn === null ? '-' : loggedIn ? '取り込み済み (ログイン状態)' : '未取り込み';
 
   return (
@@ -86,9 +100,15 @@ export const YoutubeCookie: React.FC = () => {
             </Box>
             <Box sx={{ mt: 1 }}>手順:</Box>
             <Box component="ol" sx={{ m: 0, pl: 2.5 }}>
-              <li>ふだん使っているブラウザ (Chrome など) で YouTube を開き、ログインする</li>
+              <li>ブラウザ (Chrome など) でシークレットウィンドウ (プライベートウィンドウ) を開き、YouTube にログインする</li>
+              <li>同じタブで https://www.youtube.com/robots.txt を開く</li>
               <li>Cookie を書き出す拡張機能などで、youtube.com の Cookie をファイルに書き出す (cookies.txt (Netscape 形式) か JSON 形式)</li>
-              <li>書き出したファイルを、この画面にドロップする</li>
+              <li>シークレットウィンドウを閉じる</li>
+              <li>書き出したファイルを、この画面にドロップし、「テスト」で確かめる</li>
+            </Box>
+            <Box sx={{ mt: 1 }}>
+              YouTube は、ブラウザで YouTube を開いている間、ログインの Cookie を入れ替え、古いものを使えなくします。ふだんのウィンドウから書き出すと、取り込んだ Cookie
+              がすぐに使えなくなるため、シークレットウィンドウで書き出して、すぐ閉じてください。
             </Box>
             <Box sx={{ mt: 1 }}>Google は、アプリの中に組み込んだ画面からのログインを受け付けないため、このアプリの中ではログインできません。</Box>
             <Box sx={{ mt: 1 }}>
@@ -152,9 +172,14 @@ export const YoutubeCookie: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
           <Button onClick={() => setOpen(false)}>閉じる</Button>
-          <Button color="error" variant="outlined" disabled={!loggedIn || busy} onClick={() => void clearCookies()}>
-            Cookie 削除
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" disabled={!loggedIn || busy} onClick={() => void testLogin()}>
+              テスト
+            </Button>
+            <Button color="error" variant="outlined" disabled={!loggedIn || busy} onClick={() => void clearCookies()}>
+              Cookie 削除
+            </Button>
+          </Box>
         </DialogActions>
       </Dialog>
     </>
