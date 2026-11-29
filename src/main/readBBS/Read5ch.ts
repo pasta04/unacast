@@ -164,6 +164,9 @@ class Read5ch {
       headers: {
         'if-modified-since': this.lastModified,
         range: 'bytes=' + range + '-',
+        // 圧縮しないで返してもらう。gzip で返ると、Range・Content-Range が圧縮後のバイト位置になり、
+        // 次に読む位置が dat の位置とずれて、過去のレスを新着として読んでしまう
+        'accept-encoding': 'identity',
       } as any,
       validateStatus: (status: number) => {
         return status >= 200 && status <= 304;
@@ -183,8 +186,9 @@ class Read5ch {
       // レスポンスヘッダ表示
       const headers = response.headers;
 
-      // 文字コード変換
-      const str = iconv.decode(Buffer.from(response.data as any), 'Shift_JIS');
+      // 文字コード変換 (本文は展開済みの dat のバイト列)
+      const body = Buffer.from(response.data as any);
+      const str = iconv.decode(body, 'Shift_JIS');
       // 本文が dat のどこから始まっているか。206 なら content-range の開始位置、無ければ dat 全体なので 0
       const contentRange = headers['content-range'];
       const bodyStart = contentRange == null ? 0 : Number(/bytes (\d+)-/.exec(String(contentRange))?.[1] ?? NaN);
@@ -233,13 +237,12 @@ class Read5ch {
         this.lastResNumber = Number(responseJson[responseJson.length - 1].number);
       }
 
-      // 取得バイト数表示
-      // axios の RawAxiosResponseHeaders は union 型で number/string[] 等も含み得るが、
-      // HTTP の content-length は実体として文字列なので String() でナローイング。
-      // this.lastByte ではなく本文の開始位置に足す (dat 全体が返った時や、待機中に状態が変わった時に二重に足さない)
-      if (headers['content-length'] != null && responseJson.length > 0) {
-        this.lastByte = bodyStart + parseInt(String(headers['content-length'])) - 1;
-        log.debug('lastByte=' + this.lastByte);
+      // 次に読む位置。this.lastByte ではなく本文の開始位置に足す (dat 全体が返った時や、待機中に状態が変わった時に二重に足さない)。
+      // 大きさは content-length ではなく、受け取って展開した後の本文のバイト数で数える
+      // (サーバーが圧縮して返すと content-length は圧縮後の大きさになり、位置がずれて過去のレスを読んでしまう)
+      if (responseJson.length > 0) {
+        this.lastByte = bodyStart + body.length - 1;
+        log.debug(`lastByte=${this.lastByte} (content-length=${headers['content-length']} content-encoding=${headers['content-encoding'] ?? '-'})`);
       }
     } catch (error: any) {
       if (error.status == NOT_MODIFIED) {
