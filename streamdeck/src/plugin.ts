@@ -1,6 +1,7 @@
 import streamDeck from '@elgato/streamdeck';
 import { client, parsePort } from './client';
 import { ChatWindowAction } from './actions/chatWindow';
+import { CommentsAction } from './actions/comments';
 import { ServerAction } from './actions/server';
 import { SourceAction } from './actions/source';
 import { SourcesAction } from './actions/sources';
@@ -17,6 +18,7 @@ streamDeck.actions.registerAction(new SourceAction());
 streamDeck.actions.registerAction(new SourcesAction());
 streamDeck.actions.registerAction(new VolumeAction());
 streamDeck.actions.registerAction(new ThreadAction());
+streamDeck.actions.registerAction(new CommentsAction());
 
 // 接続先のポートは全ボタン共通の設定 (グローバル設定) に持つ。ボタンの設定画面で変えるとつなぎ直す
 streamDeck.settings.onDidReceiveGlobalSettings<{ port?: string }>((ev) => client.start(parsePort(ev.settings.port)));

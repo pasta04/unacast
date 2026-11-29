@@ -17,6 +17,7 @@ import { resolveYomikoTemplate, applyYomikoTemplate } from './yomikoTemplate';
 import { splitYomikoText, applyYomikoOmit, parseResNumberList, isYomikoSkippedResNumber } from './speechText';
 import { registerExternalApiRoutes } from './externalApi/routes';
 import { beginSpeechSession, setSpeechStopHandler, sleepUnlessStopped } from './speechControl';
+import { clearRemoteComments, pushRemoteComments } from './remoteControl/comments';
 // レス取得APIをセット
 import getRes, { getRes as getBbsResponse, getThreadList, threadUrlToBoardInfo } from './getRes';
 import { CommentItem, ImageItem } from './youtube-chat/parser';
@@ -247,6 +248,7 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
 
   globalThis.electron.chatWindow.webContents.send(electronEvent.CLEAR_COMMENT);
   globalThis.electron.translateWindow.webContents.send(electronEvent.CLEAR_COMMENT);
+  clearRemoteComments();
   globalThis.electron.threadNumber = 0;
   globalThis.electron.commentQueueList = [];
   resetAllConnectionErrors();
@@ -1678,6 +1680,8 @@ const sendDomForChatWindow = (messageList: UserComment[]) => {
     .map((message) => createDom(message, 'chat', message.isAA))
     .join('\n');
   globalThis.electron.chatWindow.webContents.send(electronEvent.SHOW_COMMENT, { config: globalThis.config, dom: domStr2 });
+  // Stream Deck などにも、チャットウィンドウと同じコメントを送る
+  pushRemoteComments(visible);
 };
 
 const resetInitMessage = () => {

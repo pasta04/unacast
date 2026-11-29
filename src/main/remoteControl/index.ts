@@ -17,10 +17,12 @@ import { electronEvent } from '../const';
 import { getChatWindowMode, setChatWindowMode } from '../chatWindowMode';
 import { isSpeechActive, stopSpeech } from '../speechControl';
 import { getDisplayClientCount } from '../startServer';
+import { getRemoteCommentHistory, subscribeRemoteComments } from './comments';
 import {
   REMOTE_PROTOCOL_VERSION,
   REMOTE_SOURCES,
   type RemoteCommand,
+  type RemoteCommentsMessage,
   type RemoteResultMessage,
   type RemoteSource,
   type RemoteSourceState,
@@ -94,7 +96,7 @@ const notifyStatus = () => {
   if (win && !win.isDestroyed()) win.webContents.send(electronEvent.REMOTE_CONTROL_STATUS_UPDATED, getStatus());
 };
 
-const send = (ws: WebSocket, message: RemoteStateMessage | RemoteResultMessage) => {
+const send = (ws: WebSocket, message: RemoteStateMessage | RemoteResultMessage | RemoteCommentsMessage) => {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 };
 
@@ -239,6 +241,7 @@ const startServer = () =>
     wss.on('connection', (ws) => {
       log.info(`client connected (${wss.clients.size})`);
       send(ws, { type: 'state', version: REMOTE_PROTOCOL_VERSION, state: buildRemoteState() });
+      send(ws, { type: 'comments', reset: true, comments: getRemoteCommentHistory() });
       ws.on('message', (data) => void handleMessage(ws, data));
       ws.on('close', () => {
         log.info(`client disconnected (${wss.clients.size})`);
@@ -279,6 +282,10 @@ export const initRemoteControl = () => {
     log.info(`[settings] ${JSON.stringify(settings)}`);
     if (changed) await applySettings();
     return getStatus();
+  });
+  subscribeRemoteComments((comments, reset) => {
+    if (!server) return;
+    for (const ws of server.clients) send(ws, { type: 'comments', reset, comments });
   });
   ipcMain.on(electronEvent.REMOTE_RENDERER_STATE, (_event, state: RendererRemoteState) => {
     rendererState = state;
