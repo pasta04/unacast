@@ -117,7 +117,9 @@ export type RemoteCommand =
   | { command: 'speech.stop' }
   | { command: 'chatWindow.set'; patch: Partial<RemoteState['chatWindow']> }
   | ({ command: 'config.set' } & RemoteConfigChange)
-  | { command: 'thread.openBrowser' };
+  | { command: 'thread.openBrowser' }
+  /** 設定画面の「テスト」と同じく、テストのコメントを流す */
+  | { command: 'comment.test' };
 
 export type RemoteCommandMessage = { type: 'command'; id?: string } & RemoteCommand;
 

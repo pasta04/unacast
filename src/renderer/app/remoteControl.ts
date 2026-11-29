@@ -15,7 +15,7 @@ import type { RendererRemoteCommand, RendererRemoteState } from '../../main/remo
 import { useAppStore, type ConnectionStatusKey, type StoreState } from './store';
 import { loadConfigFromStorage, saveConfigToStorage, type AppConfig } from './config';
 import { getStatusColor } from './sections/common';
-import { sendApplyConfig, sendOpenThreadBrowser } from './ipc';
+import { sendApplyConfig, sendCommentTest, sendOpenThreadBrowser } from './ipc';
 import { canStartServer, startServer, stopServer } from './serverActions';
 
 const log = electronlog.scope('remoteControl');
@@ -109,6 +109,10 @@ const executeCommand = (command: RendererRemoteCommand) => {
       if (url) sendOpenThreadBrowser('bbs', url);
       break;
     }
+    case 'comment.test':
+      // 設定画面の「テスト」と同じく、設定画面の今の値でテストのコメントを流す
+      sendCommentTest(useAppStore.getState().config);
+      break;
   }
 };
 

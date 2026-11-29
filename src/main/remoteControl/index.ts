@@ -62,7 +62,7 @@ export type RendererRemoteState = {
 };
 
 /** renderer に任せる操作 */
-export type RendererRemoteCommand = Extract<RemoteCommand, { command: 'server.start' | 'server.stop' | 'config.set' | 'thread.openBrowser' }>;
+export type RendererRemoteCommand = Extract<RemoteCommand, { command: 'server.start' | 'server.stop' | 'config.set' | 'thread.openBrowser' | 'comment.test' }>;
 
 /** 状態に変化が無いかを見る間隔 */
 const STATE_CHECK_INTERVAL_MS = 300;
@@ -126,6 +126,7 @@ export const parseRemoteCommand = (raw: any): RemoteCommand | string => {
     case 'server.stop':
     case 'speech.stop':
     case 'thread.openBrowser':
+    case 'comment.test':
       return { command: raw.command };
     case 'chatWindow.set': {
       const patch: Partial<RemoteState['chatWindow']> = {};
