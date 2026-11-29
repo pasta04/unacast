@@ -5,7 +5,7 @@ import cors from 'cors';
 import log from 'electron-log';
 import { ChatClient } from 'dank-twitch-irc';
 import { LiveChat } from './youtube-chat';
-import { getAuthHeaders } from './youtube-chat/youtubeAuth';
+import { youtubeSessionRequest } from './youtube-chat/youtubeAuth';
 import { ipcMain } from 'electron';
 import expressWs from 'express-ws';
 import { readWavFiles, sleep, escapeHtml, unescapeHtml, decodeNumericCharRefs, removeEmoji, judgeAaMessage, isNihongo, convertUrltoImgTagSrc, normalizeThreadUrl } from './util';
@@ -759,7 +759,8 @@ const startYoutubeChat = async () => {
   try {
     log.info('[Youtube Chat] connect started');
     const target = globalThis.config.youtubeLiveId ? { liveId: globalThis.config.youtubeLiveId } : { channelId: globalThis.config.youtubeId };
-    globalThis.electron.youtubeChat = new LiveChat({ ...target, getAuthHeaders });
+    // ログイン中 (Cookie を取り込み済み) なら、取り込んだ Cookie のセッションで YouTube に要求する
+    globalThis.electron.youtubeChat = new LiveChat({ ...target, request: youtubeSessionRequest });
     globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, { commentType: 'youtube', category: 'status', message: 'wait live' });
 
     // 接続開始イベント

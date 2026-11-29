@@ -5,7 +5,7 @@ import { sleep } from '../../main/util';
 import { useAppStore } from './store';
 import type { AppConfig } from './config';
 import type { ChatWindowMode } from '../../main/chatWindowMode';
-import type { YoutubeLoginState } from '../../main/youtube-chat/youtubeAuth';
+import type { YoutubeCookieImportResult, YoutubeLoginState } from '../../main/youtube-chat/youtubeAuth';
 import type { RemoteControlSettings, RemoteControlStatus } from '../../main/remoteControl';
 
 const log = electronlog.scope('renderer-react');
@@ -246,11 +246,11 @@ export const subscribeRemoteControlStatus = (listener: (status: RemoteControlSta
   };
 };
 
-/** YouTube のログイン画面を開く */
-export const invokeYoutubeLogin = (): Promise<void> => ipcRenderer.invoke(electronEvent.YOUTUBE_LOGIN);
+/** ブラウザから書き出した YouTube の Cookie のファイルの中身を取り込む */
+export const invokeYoutubeImportCookies = (text: string): Promise<YoutubeCookieImportResult> => ipcRenderer.invoke(electronEvent.YOUTUBE_IMPORT_COOKIES, text);
 
-/** YouTube からログアウトする */
-export const invokeYoutubeLogout = (): Promise<void> => ipcRenderer.invoke(electronEvent.YOUTUBE_LOGOUT);
+/** 取り込んだ YouTube の Cookie を消す */
+export const invokeYoutubeClearCookies = (): Promise<void> => ipcRenderer.invoke(electronEvent.YOUTUBE_CLEAR_COOKIES);
 
 /** YouTube のログイン状態を取得する */
 export const invokeGetYoutubeLoginState = (): Promise<YoutubeLoginState> => ipcRenderer.invoke(electronEvent.GET_YOUTUBE_LOGIN_STATE);

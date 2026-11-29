@@ -1,5 +1,5 @@
 import { EventEmitter } from '../EventEmitter';
-import axios, { AxiosResponse } from 'axios';
+import axios from 'axios';
 import { actionToRenderer, CommentItem, getContinuation, parseData } from './parser';
 import { FALLBACK_CLIENT_VERSION, parseWatchPage } from './watchPage';
 import { sleep } from '../util';
@@ -14,8 +14,11 @@ const log = electronlog.scope('Youtube-chat');
 const RETRY_MIN_MS = 2 * 1000;
 const RETRY_MAX_MS = 60 * 1000;
 
-/** リクエストに追加するヘッダ (YouTube にログイン中なら Cookie・認証ヘッダ) を返す */
-export type AuthHeadersProvider = () => Promise<Record<string, string>>;
+/**
+ * YouTube にログイン中なら要求して応答の本文を返し、ログインしていなければ undefined を返す。
+ * undefined の時は、今まで通り axios で要求する
+ */
+export type YoutubeRequester = (req: { method: 'GET' | 'POST'; url: string; headers?: Record<string, string>; body?: string }) => Promise<string | undefined>;
 
 type EventMap = {
   start: [message: string];
@@ -53,14 +56,14 @@ export class LiveChat extends EventEmitter<EventMap> {
   private retryDelayMs = RETRY_MIN_MS;
   /** コメント取得 API に送るクライアントバージョン (配信ページから取得した現在の値) */
   private clientVersion = FALLBACK_CLIENT_VERSION;
-  private readonly getAuthHeaders: AuthHeadersProvider;
+  private readonly loggedInRequest: YoutubeRequester;
 
   constructor(
-    options: ({ channelId: string } | { liveId: string }) & { getAuthHeaders?: AuthHeadersProvider },
+    options: ({ channelId: string } | { liveId: string }) & { request?: YoutubeRequester },
     private interval = 5000,
   ) {
     super();
-    this.getAuthHeaders = options.getAuthHeaders ?? (async () => ({}));
+    this.loggedInRequest = options.request ?? (async () => undefined);
     if ('channelId' in options) {
       this.channelId = options.channelId;
     } else if ('liveId' in options) {
@@ -84,7 +87,7 @@ export class LiveChat extends EventEmitter<EventMap> {
     if (this.channelId) {
       const url = `https://www.youtube.com/channel/${this.channelId}/live`;
       try {
-        const liveRes = await axios.get(url, { headers: await this.headers() });
+        const liveRes = { data: await this.getText(url, LiveChat.baseHeaders) };
 
         // ライブが始まってなくて、チャンネルのトップに飛ばされているケース
         if (!liveRes.data.match(/liveChatHeaderRenderer/)) {
@@ -131,9 +134,18 @@ export class LiveChat extends EventEmitter<EventMap> {
     }
   }
 
-  /** リクエストヘッダ。ログイン中なら Cookie・認証ヘッダを加える */
-  private async headers(): Promise<Record<string, string>> {
-    return { ...LiveChat.baseHeaders, ...(await this.getAuthHeaders()) };
+  /** GET して本文を返す。ログイン中は取り込んだ Cookie のセッションで、そうでなければ axios で要求する */
+  private async getText(url: string, headers: Record<string, string>): Promise<string> {
+    const text = await this.loggedInRequest({ method: 'GET', url, headers });
+    if (text !== undefined) return text;
+    return (await axios.get<string>(url, { headers, responseType: 'text' })).data;
+  }
+
+  /** JSON を POST して、応答の JSON を返す。ログイン中は取り込んだ Cookie のセッションで要求する */
+  private async postJson<T>(url: string, body: string, headers: Record<string, string>): Promise<T> {
+    const text = await this.loggedInRequest({ method: 'POST', url, headers, body });
+    if (text !== undefined) return JSON.parse(text) as T;
+    return (await axios.post<T>(url, body, { headers })).data;
   }
 
   /** 再試行の前に待つ。待つたびに次の待ち時間を倍にする (上限 RETRY_MAX_MS) */
@@ -155,15 +167,15 @@ export class LiveChat extends EventEmitter<EventMap> {
 
   private async getInitParam(): Promise<{ api: string; continuation: string }> {
     const url = `https://www.youtube.com/watch?v=${this.liveId}`;
-    // 配信ページは従来ヘッダ無しで取得している。ログイン中のみ Cookie などを付ける
-    const auth = await this.getAuthHeaders();
-    const res = await axios.get<string>(url, { headers: auth });
-    const page = parseWatchPage(res.data);
+    // 配信ページは従来ヘッダ無しで取得している。ログイン中は取り込んだ Cookie のセッションで取得する
+    const page = parseWatchPage(await this.getText(url, {}));
 
     // ボット確認 (「ログインして bot ではないことを確認してください」) などでログインを求められると、
     // 配信ページの代わりに確認画面が返り、コメント取得に必要な情報が入っていない
     if (page.loginRequiredReason) {
-      throw new Error(`YouTube にボット確認を求められています (${page.loginRequiredReason})。設定の Youtube で「YouTube にログイン」してください。このまま自動で再接続を続けます`);
+      throw new Error(
+        `YouTube にボット確認を求められています (${page.loginRequiredReason})。設定の Youtube のクッキーのボタンから、ブラウザで YouTube にログインした時の Cookie を取り込んでください。このまま自動で再接続を続けます`,
+      );
     }
     // 配信中か確認。配信中でなければエラーとみなす
     if (page.isLiveNow === false) throw new Error(`liveId = ${this.liveId} is not Live Now`);
@@ -179,7 +191,7 @@ export class LiveChat extends EventEmitter<EventMap> {
 
   private async fetchChat() {
     const url = `https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=${this.commentApiKey}`;
-    let res: AxiosResponse<GetLiveChatResponse>;
+    let res: { data: GetLiveChatResponse };
     try {
       const reqBody: GetLiveChageRequestBody = {
         context: {
@@ -199,14 +211,11 @@ export class LiveChat extends EventEmitter<EventMap> {
         continuation: this.continuation,
       };
       log.debug(`POST ${url}`);
-      res = await axios
-        .post<GetLiveChatResponse>(url, JSON.stringify(reqBody), { headers: await this.headers() })
-        .then((data) => {
-          return data;
-        })
-        .catch((error: any) => {
+      res = {
+        data: await this.postJson<GetLiveChatResponse>(url, JSON.stringify(reqBody), LiveChat.baseHeaders).catch((error: any) => {
           throw new Error(error.message);
-        });
+        }),
+      };
       // log.debug(JSON.stringify(res.data.continuationContents));
 
       const con = getContinuation(res.data);
