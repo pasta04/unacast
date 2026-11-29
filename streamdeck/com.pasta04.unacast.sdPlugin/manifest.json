@@ -33,7 +33,9 @@
       "Icon": "imgs/actions/server/icon",
       "Tooltip": "停止中に押すとサーバーを起動し、起動中に長押し (1秒) すると停止します。",
       "PropertyInspectorPath": "ui/common.html",
-      "Controllers": ["Keypad"],
+      "Controllers": [
+        "Keypad"
+      ],
       "UserTitleEnabled": false,
       "States": [
         {
@@ -47,7 +49,9 @@
       "Icon": "imgs/actions/speech/icon",
       "Tooltip": "読み上げを中断して次へ進みます。読み上げ中は赤く表示します。",
       "PropertyInspectorPath": "ui/common.html",
-      "Controllers": ["Keypad"],
+      "Controllers": [
+        "Keypad"
+      ],
       "UserTitleEnabled": false,
       "States": [
         {
@@ -61,7 +65,9 @@
       "Icon": "imgs/actions/chat-window/icon",
       "Tooltip": "チャットウィンドウの最前面・枠なし透過・クリック透過を切り替えます。",
       "PropertyInspectorPath": "ui/chat-window.html",
-      "Controllers": ["Keypad"],
+      "Controllers": [
+        "Keypad"
+      ],
       "UserTitleEnabled": false,
       "States": [
         {
@@ -75,7 +81,9 @@
       "Icon": "imgs/actions/source/icon",
       "Tooltip": "取得先の接続状態を表示し、押すと配信画面に表示するかを切り替えます。",
       "PropertyInspectorPath": "ui/source.html",
-      "Controllers": ["Keypad"],
+      "Controllers": [
+        "Keypad"
+      ],
       "UserTitleEnabled": false,
       "States": [
         {
@@ -89,7 +97,9 @@
       "Icon": "imgs/actions/volume/icon",
       "Tooltip": "読み上げ・着信音の音量をダイヤルで変えます。",
       "PropertyInspectorPath": "ui/volume.html",
-      "Controllers": ["Encoder"],
+      "Controllers": [
+        "Encoder"
+      ],
       "Encoder": {
         "layout": "$B1",
         "TriggerDescription": {
@@ -110,7 +120,9 @@
       "Icon": "imgs/actions/thread/icon",
       "Tooltip": "スレタイトルとレス数を表示します。押すとスレッドブラウザを開きます。",
       "PropertyInspectorPath": "ui/common.html",
-      "Controllers": ["Encoder"],
+      "Controllers": [
+        "Encoder"
+      ],
       "Encoder": {
         "layout": "$B1",
         "TriggerDescription": {
