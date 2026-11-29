@@ -115,6 +115,9 @@ export const serverKey = (state: RemoteState): KeyImage =>
 export const speechKey = (state: RemoteState): KeyImage =>
   state.speech.active ? { label: '読み上げ', main: '中断', sub: '読み上げ中', background: COLORS.error } : { label: '読み上げ', main: '待機中', background: COLORS.idle };
 
+/** テストのコメントを流すボタン */
+export const commentTestKey = (): KeyImage => ({ label: 'コメント', main: 'テスト', sub: '押して送る', background: COLORS.idle });
+
 /** チャットウィンドウの表示モードのボタン */
 export const chatWindowKey = (state: RemoteState, mode: ChatWindowModeKey): KeyImage => {
   const on = state.chatWindow[mode];

@@ -60,6 +60,22 @@
       ]
     },
     {
+      "Name": "テスト",
+      "UUID": "com.pasta04.unacast.comment-test",
+      "Icon": "imgs/actions/comment-test/icon",
+      "Tooltip": "設定画面の「テスト」と同じく、テストのコメントを流します。",
+      "PropertyInspectorPath": "ui/common.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/actions/comment-test/key"
+        }
+      ]
+    },
+    {
       "Name": "チャットウィンドウの表示",
       "UUID": "com.pasta04.unacast.chat-window",
       "Icon": "imgs/actions/chat-window/icon",

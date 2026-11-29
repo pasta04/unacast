@@ -2,6 +2,7 @@ import streamDeck from '@elgato/streamdeck';
 import { client, parsePort } from './client';
 import { ChatWindowAction } from './actions/chatWindow';
 import { CommentsAction } from './actions/comments';
+import { CommentTestAction } from './actions/commentTest';
 import { ServerAction } from './actions/server';
 import { SourceAction } from './actions/source';
 import { SourcesAction } from './actions/sources';
@@ -16,6 +17,7 @@ const commentsAction = new CommentsAction();
 
 streamDeck.actions.registerAction(new ServerAction());
 streamDeck.actions.registerAction(new SpeechStopAction());
+streamDeck.actions.registerAction(new CommentTestAction());
 streamDeck.actions.registerAction(new ChatWindowAction());
 streamDeck.actions.registerAction(new SourceAction());
 streamDeck.actions.registerAction(new SourcesAction());

@@ -140,6 +140,33 @@ const importCookies = async (text: string): Promise<YoutubeCookieImportResult> =
   return { ok: true, count };
 };
 
+/** ログインできているかを試した結果 */
+export type YoutubeLoginTestResult = { ok: boolean; message: string };
+
+/**
+ * 取り込んだ Cookie で YouTube にログインした状態になっているかを試す。
+ * YouTube のトップページを取り (読むだけ)、ページに埋め込まれた LOGGED_IN の値を見る
+ */
+const testLogin = async (): Promise<YoutubeLoginTestResult> => {
+  if (!(await getLoginState()).loggedIn) return { ok: false, message: 'Cookie を取り込んでいません。' };
+  try {
+    const html = await youtubeSessionRequest({ method: 'GET', url: `${YOUTUBE_ORIGIN}/` });
+    const loggedIn = /"LOGGED_IN"\s*:\s*(true|false)/.exec(html ?? '')?.[1];
+    log.info(`login test: LOGGED_IN=${loggedIn ?? '(not found)'}`);
+    if (loggedIn === 'true') return { ok: true, message: 'YouTube にログインした状態で接続できています。' };
+    if (loggedIn === 'false') {
+      return {
+        ok: false,
+        message: 'YouTube にログインした状態になっていません。Cookie が古くなっているかもしれません。ブラウザで YouTube を開き直してから、もう一度書き出して取り込んでください。',
+      };
+    }
+    return { ok: false, message: 'ログインしているかを確かめられませんでした。時間をおいて、もう一度試してください。' };
+  } catch (e) {
+    log.warn(e);
+    return { ok: false, message: `YouTube につながりませんでした。${e instanceof Error ? e.message : String(e)}` };
+  }
+};
+
 /** 取り込んだ Cookie を消す */
 const clearCookies = async () => {
   await youtubeSession().clearStorageData();
@@ -150,5 +177,6 @@ const clearCookies = async () => {
 export const registerYoutubeAuthHandlers = () => {
   ipcMain.handle(electronEvent.YOUTUBE_IMPORT_COOKIES, (_event, text: string) => importCookies(text));
   ipcMain.handle(electronEvent.YOUTUBE_CLEAR_COOKIES, () => clearCookies());
+  ipcMain.handle(electronEvent.YOUTUBE_TEST_LOGIN, () => testLogin());
   ipcMain.handle(electronEvent.GET_YOUTUBE_LOGIN_STATE, () => getLoginState());
 };

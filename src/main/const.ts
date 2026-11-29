@@ -61,6 +61,8 @@ export const electronEvent = {
    */
   YOUTUBE_IMPORT_COOKIES: 'youtube-import-cookies',
   YOUTUBE_CLEAR_COOKIES: 'youtube-clear-cookies',
+  /** 取り込んだ Cookie で YouTube にログインした状態になっているかを試す */
+  YOUTUBE_TEST_LOGIN: 'youtube-test-login',
   GET_YOUTUBE_LOGIN_STATE: 'get-youtube-login-state',
   YOUTUBE_LOGIN_STATE_UPDATED: 'youtube-login-state-updated',
   /** チャットウィンドウを作り直した時に、作り直す前のコメントを戻す main → renderer(チャット) */
