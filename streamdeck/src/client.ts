@@ -5,10 +5,12 @@
  * unacast が起動していない・連携が無効の間は、一定間隔でつなぎ直し続ける。
  */
 import streamDeck from '@elgato/streamdeck';
-import { REMOTE_PROTOCOL_VERSION, type RemoteCommand, type RemoteState } from './protocol';
+import { REMOTE_PROTOCOL_VERSION, type RemoteCommand, type RemoteComment, type RemoteState } from './protocol';
 
 export const DEFAULT_PORT = 3940;
 const RECONNECT_INTERVAL_MS = 3000;
+/** 覚えておくコメントの件数 (ダイヤルでさかのぼれる範囲) */
+export const COMMENT_HISTORY = 100;
 
 export type ConnectionState =
   /** つながっていない (unacast が起動していない、連携が無効、ポートが違う) */
@@ -26,14 +28,22 @@ class UnacastClient {
   /** 最後に受け取った状態。つながっていなければ null */
   state: RemoteState | null = null;
   connection: ConnectionState = 'disconnected';
+  /** 受信したコメント (古い順) */
+  comments: RemoteComment[] = [];
   private port = DEFAULT_PORT;
   private ws: WebSocket | null = null;
   private retryTimer: NodeJS.Timeout | null = null;
   private readonly listeners = new Set<() => void>();
+  private readonly commentListeners = new Set<(added: number, reset: boolean) => void>();
 
   /** 状態・接続の変化を購読する */
   subscribe(listener: () => void) {
     this.listeners.add(listener);
+  }
+
+  /** コメントの受信を購読する。added は増えた件数、reset はこれまでの分を捨てたか */
+  subscribeComments(listener: (added: number, reset: boolean) => void) {
+    this.commentListeners.add(listener);
   }
 
   /** つなぎ始める。ポートが変わった時も呼ぶ */
@@ -100,6 +110,10 @@ class UnacastClient {
           this.state = message.state;
         }
         this.notify();
+      } else if (message?.type === 'comments' && Array.isArray(message.comments)) {
+        const reset = message.reset === true;
+        this.comments = (reset ? message.comments : [...this.comments, ...message.comments]).slice(-COMMENT_HISTORY);
+        for (const listener of this.commentListeners) listener(message.comments.length, reset);
       } else if (message?.type === 'result' && !message.ok) {
         streamDeck.logger.warn(`command failed: ${message.error}`);
       }

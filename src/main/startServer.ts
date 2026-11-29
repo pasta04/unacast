@@ -17,6 +17,7 @@ import { resolveYomikoTemplate, applyYomikoTemplate } from './yomikoTemplate';
 import { splitYomikoText, applyYomikoOmit, parseResNumberList, isYomikoSkippedResNumber } from './speechText';
 import { registerExternalApiRoutes } from './externalApi/routes';
 import { beginSpeechSession, setSpeechStopHandler, sleepUnlessStopped } from './speechControl';
+import { clearRemoteComments, pushRemoteComments } from './remoteControl/comments';
 // レス取得APIをセット
 import getRes, { getRes as getBbsResponse, getThreadList, threadUrlToBoardInfo } from './getRes';
 import { CommentItem, ImageItem } from './youtube-chat/parser';
@@ -247,6 +248,7 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
 
   globalThis.electron.chatWindow.webContents.send(electronEvent.CLEAR_COMMENT);
   globalThis.electron.translateWindow.webContents.send(electronEvent.CLEAR_COMMENT);
+  clearRemoteComments();
   globalThis.electron.threadNumber = 0;
   globalThis.electron.commentQueueList = [];
   resetAllConnectionErrors();
@@ -1693,6 +1695,10 @@ const sendDomForChatWindow = (messageList: UserComment[]) => {
     .map((message) => createDom(message, 'chat', message.isAA))
     .join('\n');
   globalThis.electron.chatWindow.webContents.send(electronEvent.SHOW_COMMENT, { config: globalThis.config, dom: domStr2 });
+  // Stream Deck などにも、チャットウィンドウと同じコメントを送る。
+  // 「最新が上」の設定では、まとめて届いた分 (掲示板の初回読み込みなど) が新しい順に並べ替えて渡されてくるので、
+  // 古い順に戻してから送る (送る側の履歴は常に古い順。新しい順のまま足すと並びが混ざり、件数の上限で古い方が残る)
+  pushRemoteComments(globalThis.config.dispSort ? visible : [...visible].reverse());
 };
 
 const resetInitMessage = () => {

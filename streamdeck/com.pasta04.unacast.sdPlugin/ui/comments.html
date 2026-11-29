@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>unacast</title>
+    <script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
+  </head>
+  <body>
+    <sdpi-item label="文字の大きさ">
+      <sdpi-select setting="commentFontSize" global default="16">
+        <option value="12">12px (5行)</option>
+        <option value="14">14px (4行)</option>
+        <option value="16">16px (4行)</option>
+        <option value="20">20px (3行)</option>
+        <option value="24">24px (2行)</option>
+      </sdpi-select>
+    </sdpi-item>
+    <sdpi-item label="">
+      <p style="margin: 0; font-size: 11px">並べて置いたコメント表示は 1 つのコメント欄としてつながるので、全部のコメント表示で共通です。</p>
+    </sdpi-item>
+    <sdpi-item label="unacast のポート">
+      <sdpi-textfield setting="port" global placeholder="3940" pattern="[0-9]*"></sdpi-textfield>
+    </sdpi-item>
+    <sdpi-item label="">
+      <p style="margin: 0; font-size: 11px">unacast の設定の「Stream Deck 連携」の待ち受けポートと同じ値にします (全ボタン共通)。</p>
+    </sdpi-item>
+  </body>
+</html>

@@ -55,6 +55,8 @@ export const buildRendererRemoteState = (s: StoreState): RendererRemoteState => 
     speechVolume: c.bouyomiVolume,
     se: { enabled: c.playSe, volume: c.playSeVolume },
     thread: { title: s.status.bbsTitle, limit: c.notifyThreadResLimit > 0 ? c.notifyThreadResLimit : 1000 },
+    // 表示順 (dispSort: true = 最新が下)。チャットウィンドウと同じく適用済みの値を使う
+    newestOnTop: !c.dispSort,
   };
 };
 

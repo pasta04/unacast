@@ -1,11 +1,12 @@
 /**
- * unacast 本体 (src/main/remoteControl/protocol.ts) の写し。変える時は両方を合わせること。
- *
  * Stream Deck などの外部からの操作 (リモート操作) で、unacast と外部のクライアントがやり取りする内容。
  *
  * WebSocket (ws://127.0.0.1:<port>) で JSON を送り合う。
  * - unacast → クライアント: 接続時と状態が変わるたびに RemoteStateMessage を送る
+ * - unacast → クライアント: 接続時に直近のコメントを、その後はコメントを受信するたびに RemoteCommentsMessage を送る
  * - クライアント → unacast: RemoteCommandMessage を送ると、RemoteResultMessage が返る
+ *
+ * Stream Deck プラグイン (streamdeck/src/protocol.ts) に同じ定義の写しがある。変える時は両方を合わせること。
  */
 
 export const REMOTE_PROTOCOL_VERSION = 1;
@@ -61,9 +62,39 @@ export type RemoteState = {
     /** レス数の上限の目安 (「スレのレス数が超えた時の通知」の値。未設定なら 1000) */
     limit: number;
   };
+  comments: {
+    /** 最新のコメントを上に出すか (unacast の「表示順」の設定。false なら最新が下) */
+    newestOnTop: boolean;
+  };
 };
 
 export type RemoteStateMessage = { type: 'state'; version: number; state: RemoteState };
+
+/** 受信したコメント。チャットウィンドウに出るもの (配信画面に出さない取得先・通常の NG も含む) */
+export type RemoteComment = {
+  /** unacast の起動中に一意な通し番号 */
+  id: number;
+  /** 取得先 (system は unacast からのお知らせ) */
+  from: 'system' | 'bbs' | 'youtube' | 'twitch' | 'niconico' | 'twitcasting' | 'jpnkn' | 'stt' | 'external';
+  /** レス番号 (掲示板など) */
+  number?: string;
+  /** 名前 (HTML を除いた文字だけ) */
+  name: string;
+  /** 本文 (HTML を除いた文字だけ。改行は空白にする) */
+  text: string;
+  /** NG ワードに該当した (チャットウィンドウでは NG マーク付きで出るもの) */
+  ng?: boolean;
+  /** AA と判定された (本文を 1 行にすると崩れるので、表示側で扱いを変える) */
+  aa?: boolean;
+  /** 受信した時刻 (UNIX ミリ秒) */
+  time: number;
+};
+
+/**
+ * コメント。reset が true なら、これまでのコメントを捨ててから comments を使う (サーバー起動時など)。
+ * comments は表示順の設定に関わらず、常に古い順に並べる
+ */
+export type RemoteCommentsMessage = { type: 'comments'; reset?: boolean; comments: RemoteComment[] };
 
 /** 設定の変更で変えられる項目 */
 export type RemoteConfigChange =
