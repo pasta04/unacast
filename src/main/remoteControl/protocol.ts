@@ -70,6 +70,9 @@ export type RemoteState = {
 
 export type RemoteStateMessage = { type: 'state'; version: number; state: RemoteState };
 
+/** コメントの本文の部品。文字か、エモートなどの画像 (image は https の URL、alt はその名前) */
+export type RemoteCommentPart = { text: string } | { image: string; alt: string };
+
 /** 受信したコメント。チャットウィンドウに出るもの (配信画面に出さない取得先・通常の NG も含む) */
 export type RemoteComment = {
   /** unacast の起動中に一意な通し番号 */
@@ -80,8 +83,13 @@ export type RemoteComment = {
   number?: string;
   /** 名前 (HTML を除いた文字だけ) */
   name: string;
-  /** 本文 (HTML を除いた文字だけ。改行は空白にする) */
+  /** 本文 (HTML を除いた文字だけ。改行は空白にし、エモートなどの画像は名前の文字にする) */
   text: string;
+  /**
+   * 本文を、文字とエモート (画像) に分けたもの。エモートを含む Twitch・YouTube のコメントだけ付く。
+   * 表示側は画像を出せない時、画像の代わりに alt を出すか、text を使う
+   */
+  parts?: RemoteCommentPart[];
   /** NG ワードに該当した (チャットウィンドウでは NG マーク付きで出るもの) */
   ng?: boolean;
   /** AA と判定された (本文を 1 行にすると崩れるので、表示側で扱いを変える) */

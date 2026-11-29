@@ -51,26 +51,55 @@ const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /** 1 文字の幅 (半角は全角の約半分として見積もる) */
 const charWidth = (c: string, fontSize: number) => (/[ -ÿ｡-ﾟ]/.test(c) ? fontSize * 0.55 : fontSize);
 
-type Run = { text: string; color: string };
+/** 文字の並び、またはエモートの画像 (image は描ける data URL) */
+type Run = { text: string; color: string } | { image: string };
 type Line = Run[];
 
-/** コメント 1 件を、名前 (取得先の色) と本文の文字の並びにする */
-const commentRuns = (c: RemoteComment): Run[] => {
+/** エモートの画像の一辺 (文字の大きさに合わせる) */
+const imageSizeOf = (fontSize: number) => Math.round(fontSize * 1.2);
+/** 文字の並びの幅の見積もり */
+const textWidth = (text: string, fontSize: number) => [...text].reduce((sum, c) => sum + charWidth(c, fontSize), 0);
+
+/**
+ * コメント 1 件を、名前 (取得先の色) と本文の並びにする。
+ * エモートは imageOf で画像が取れれば画像に、取れなければ名前の文字にする
+ */
+const commentRuns = (c: RemoteComment, imageOf?: (url: string) => string | undefined): Run[] => {
   const name = c.number ? `${c.number} ${c.name}` : c.name;
   const runs: Run[] = [];
   if (name) runs.push({ text: `${name} `, color: SOURCE_COLORS[c.from] ?? TEXT_COLOR });
   if (c.ng) runs.push({ text: '[NG] ', color: MUTED_COLOR });
+  const color = c.ng ? MUTED_COLOR : TEXT_COLOR;
   if (c.aa) runs.push({ text: '(AA)', color: MUTED_COLOR });
-  else runs.push({ text: c.text, color: c.ng ? MUTED_COLOR : TEXT_COLOR });
+  else if (c.parts && imageOf) {
+    for (const part of c.parts) {
+      if ('text' in part) runs.push({ text: part.text, color });
+      else {
+        const image = imageOf(part.image);
+        runs.push(image ? { image } : { text: part.alt, color });
+      }
+    }
+  } else runs.push({ text: c.text, color });
   return runs;
 };
 
-/** 文字の並びを、幅に合わせて行に折り返す */
+/** 文字の並びを、幅に合わせて行に折り返す。画像は 1 つのまとまりとして扱い、途中で切らない */
 export const wrapRuns = (runs: Run[], width: number, fontSize: number = DEFAULT_COMMENT_FONT_SIZE): Line[] => {
   const lines: Line[] = [];
   let line: Line = [];
   let lineWidth = 0;
   for (const run of runs) {
+    if ('image' in run) {
+      const w = imageSizeOf(fontSize);
+      if (lineWidth + w > width && line.length > 0) {
+        lines.push(line);
+        line = [];
+        lineWidth = 0;
+      }
+      line.push(run);
+      lineWidth += w;
+      continue;
+    }
     for (const c of run.text) {
       const w = charWidth(c, fontSize);
       if (lineWidth + w > width && line.length > 0) {
@@ -81,7 +110,7 @@ export const wrapRuns = (runs: Run[], width: number, fontSize: number = DEFAULT_
         if (c === ' ') continue;
       }
       const last = line[line.length - 1];
-      if (last && last.color === run.color) last.text += c;
+      if (last && 'text' in last && last.color === run.color) last.text += c;
       else line.push({ text: c, color: run.color });
       lineWidth += w;
     }
@@ -100,6 +129,8 @@ export type CommentsCanvas = {
   fontSize?: number;
   /** 最新のコメントを上に出すか (unacast の表示順の設定)。false なら最新が下 */
   newestOnTop?: boolean;
+  /** エモートの画像 (描ける data URL) を返す。まだ取れていない・取れない時は undefined (名前の文字を出す) */
+  imageOf?: (url: string) => string | undefined;
 };
 
 /** コメント欄全体の絵の中身 (幅 width、高さ SEGMENT_HEIGHT) */
@@ -123,7 +154,7 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
   // 新しいコメントから順に、収まる行数まで集める (comments は古い順)
   let lines: Line[] = [];
   for (let i = end - 1; i >= 0 && lines.length < maxLines; i--) {
-    const wrapped = wrapRuns(commentRuns(canvas.comments[i]), width - PADDING_X * 2, fontSize);
+    const wrapped = wrapRuns(commentRuns(canvas.comments[i], canvas.imageOf), width - PADDING_X * 2, fontSize);
     // 最新が上なら新しいコメントを上から並べ、最新が下なら新しいコメントを下から積む。1 件の中の行の順はそのまま
     lines = canvas.newestOnTop ? [...lines, ...wrapped] : [...wrapped, ...lines];
   }
@@ -131,10 +162,26 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
   lines = canvas.newestOnTop ? lines.slice(0, maxLines) : lines.slice(-maxLines);
   const top = (SEGMENT_HEIGHT - lineHeight * maxLines) / 2;
   lines.forEach((line, i) => {
-    const tspans = line.map((run) => `<tspan fill="${run.color}">${escapeXml(run.text)}</tspan>`).join('');
-    parts.push(
-      `<text x="${PADDING_X}" y="${baselineY(top + lineHeight * i + lineHeight / 2, fontSize)}" font-family="sans-serif" font-size="${svgFontSize(fontSize)}" xml:space="preserve">${tspans}</text>`,
-    );
+    const centerY = top + lineHeight * i + lineHeight / 2;
+    const textAttrs = `y="${baselineY(centerY, fontSize)}" font-family="sans-serif" font-size="${svgFontSize(fontSize)}" xml:space="preserve"`;
+    if (!line.some((run) => 'image' in run)) {
+      // 画像の無い行は 1 つの <text> にまとめ、文字の並びは描く側に任せる (見積もりの誤差が溜まらない)
+      const tspans = line.map((run) => ('text' in run ? `<tspan fill="${run.color}">${escapeXml(run.text)}</tspan>` : '')).join('');
+      parts.push(`<text x="${PADDING_X}" ${textAttrs}>${tspans}</text>`);
+      return;
+    }
+    // 画像のある行は、見積もった幅で左から順に置く
+    let x = PADDING_X;
+    for (const run of line) {
+      if ('image' in run) {
+        const size = imageSizeOf(fontSize);
+        parts.push(`<image x="${x}" y="${Math.round((centerY - size / 2) * 10) / 10}" width="${size}" height="${size}" xlink:href="${run.image}" href="${run.image}"/>`);
+        x += size;
+      } else {
+        parts.push(`<text x="${Math.round(x * 10) / 10}" ${textAttrs} fill="${run.color}">${escapeXml(run.text)}</text>`);
+        x += textWidth(run.text, fontSize);
+      }
+    }
   });
 
   // さかのぼっている時は、何件前かを出す。読んでいる側 (新しい側) を隠さないよう、最新から遠い側の右端に置く。
@@ -158,7 +205,7 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
 export const commentsSegmentUrl = (canvas: CommentsCanvas, index: number, count: number): string => {
   const width = SEGMENT_WIDTH * count;
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${SEGMENT_WIDTH}" height="${SEGMENT_HEIGHT}" viewBox="${SEGMENT_WIDTH * index} 0 ${SEGMENT_WIDTH} ${SEGMENT_HEIGHT}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${SEGMENT_WIDTH}" height="${SEGMENT_HEIGHT}" viewBox="${SEGMENT_WIDTH * index} 0 ${SEGMENT_WIDTH} ${SEGMENT_HEIGHT}">` +
     commentsCanvasBody(canvas, width) +
     '</svg>';
   return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;

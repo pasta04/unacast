@@ -1,6 +1,7 @@
 import { action, type Action, type DialDownEvent, type DialRotateEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent } from '@elgato/streamdeck';
 import { client } from '../client';
 import { commentsSegmentUrl, DEFAULT_COMMENT_FONT_SIZE, type CommentsCanvas } from '../commentsRender';
+import { emoteImage, onEmoteImageSettled } from '../emoteImages';
 import { UnacastAction } from './base';
 
 type Settings = Record<string, never>;
@@ -34,6 +35,8 @@ export class CommentsAction extends UnacastAction<Settings> {
       }
       this.renderAll();
     });
+    // エモートの画像が取れたら (取れなかった時も)、描き直す
+    onEmoteImageSettled(() => this.renderAll());
   }
 
   /** 文字の大きさを変えて、全部描き直す */
@@ -74,6 +77,7 @@ export class CommentsAction extends UnacastAction<Settings> {
       fontSize: this.fontSize,
       // 古い unacast は表示順を送ってこないので、その時は最新を下にする
       newestOnTop: client.state?.comments?.newestOnTop ?? false,
+      imageOf: emoteImage,
     };
     const url = commentsSegmentUrl(canvas, index, group.length);
     if (this.lastCanvas.get(action.id) === url) return;
