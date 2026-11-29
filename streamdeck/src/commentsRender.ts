@@ -26,6 +26,15 @@ export const parseCommentFontSize = (value: unknown): number => {
 const lineHeightOf = (fontSize: number) => Math.round(fontSize * 1.45);
 const linesOf = (fontSize: number) => Math.max(1, Math.floor((SEGMENT_HEIGHT - 4) / lineHeightOf(fontSize)));
 
+/**
+ * SVG に書く文字の大きさの倍率。
+ * Stream Deck アプリは SVG の文字を、指定した大きさの約 0.8 倍で描く (px を 90dpi 基準で換算する描画エンジンの癖とみられる)。
+ * 実機で測ると、16px のつもりの行が見積もりの約 0.8 倍の幅にしかならず、右の 2 割ほどを空けて折り返していた。
+ * 折り返しの見積もりと行の高さは指定の大きさのまま計算し、SVG に書く時だけ 1.25 倍にして、描かれる大きさを合わせる
+ */
+const SVG_FONT_SCALE = 1.25;
+const svgFontSize = (size: number) => Math.round(size * SVG_FONT_SCALE * 10) / 10;
+
 /** 「N件前」の札の文字の大きさ (大きくするとコメントを隠すので、コメントの文字の大きさに関わらず同じ) */
 const LABEL_FONT_SIZE = 13;
 const PADDING_X = 6;
@@ -110,7 +119,7 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
   const centerText = (text: string) => {
     const widthAt1px = [...text].reduce((sum, c) => sum + charWidth(c, 1), 0);
     const size = Math.min(fontSize, Math.floor((width - PADDING_X * 2) / widthAt1px));
-    return `<text x="${width / 2}" y="${SEGMENT_HEIGHT / 2}" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${size}" fill="${MUTED_COLOR}">${escapeXml(text)}</text>`;
+    return `<text x="${width / 2}" y="${SEGMENT_HEIGHT / 2}" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${svgFontSize(size)}" fill="${MUTED_COLOR}">${escapeXml(text)}</text>`;
   };
 
   if (canvas.offlineText) return parts.concat(centerText(canvas.offlineText)).join('');
@@ -127,7 +136,7 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
   lines.forEach((line, i) => {
     const tspans = line.map((run) => `<tspan fill="${run.color}">${escapeXml(run.text)}</tspan>`).join('');
     parts.push(
-      `<text x="${PADDING_X}" y="${top + lineHeight * i + lineHeight / 2}" dominant-baseline="central" font-family="sans-serif" font-size="${fontSize}" xml:space="preserve">${tspans}</text>`,
+      `<text x="${PADDING_X}" y="${top + lineHeight * i + lineHeight / 2}" dominant-baseline="central" font-family="sans-serif" font-size="${svgFontSize(fontSize)}" xml:space="preserve">${tspans}</text>`,
     );
   });
 
@@ -137,7 +146,7 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
     const w = [...label].reduce((sum, c) => sum + charWidth(c, LABEL_FONT_SIZE), 0) + 10;
     parts.push(
       `<rect x="${width - w - 2}" y="2" width="${w}" height="20" rx="4" fill="#1565c0"/>`,
-      `<text x="${width - w / 2 - 2}" y="12" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${LABEL_FONT_SIZE}" fill="#ffffff">${escapeXml(label)}</text>`,
+      `<text x="${width - w / 2 - 2}" y="12" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${svgFontSize(LABEL_FONT_SIZE)}" fill="#ffffff">${escapeXml(label)}</text>`,
     );
   }
   return parts.join('');
