@@ -30,6 +30,9 @@ export const electronEvent = {
   /** 読み上げを中断する renderer → main */
   STOP_SPEECH: 'stop-speech',
 
+  /** カメラ列挙で詰まった Video Capture サービスを止めて、enumerateDevices を進める renderer → main */
+  RESTART_VIDEO_CAPTURE_SERVICE: 'restart-video-capture-service',
+
   // VOICEVOX の読み込み renderer → main
   LOAD_VOICEVOX: 'load-voicevox',
   // VOICEVOX の状態更新 renderer ← main

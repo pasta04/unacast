@@ -226,6 +226,9 @@ export const subscribeChatWindowMode = (listener: (mode: ChatWindowMode) => void
   };
 };
 
+/** カメラ列挙で詰まった Video Capture サービスを止める。止めたプロセスの数が返る */
+export const invokeRestartVideoCaptureService = (): Promise<number> => ipcRenderer.invoke(electronEvent.RESTART_VIDEO_CAPTURE_SERVICE);
+
 /** YouTube のログイン画面を開く */
 export const invokeYoutubeLogin = (): Promise<void> => ipcRenderer.invoke(electronEvent.YOUTUBE_LOGIN);
 
