@@ -59,8 +59,8 @@ export abstract class UnacastAction<T extends JsonObject> extends SingletonActio
     }
   }
 
-  /** ボタンの表示。ボタンに置けないアクションでは使わない */
-  protected keyImage(_state: RemoteState, _settings: T): KeyImage {
+  /** ボタンの表示。画像の data URL を返してもよい。ボタンに置けないアクションでは使わない */
+  protected keyImage(_state: RemoteState, _settings: T): KeyImage | string {
     return { label: this.title, main: '', background: '#000000' };
   }
 
@@ -69,8 +69,8 @@ export abstract class UnacastAction<T extends JsonObject> extends SingletonActio
     return { title: this.title, value: '', indicator: { value: 0 } };
   }
 
-  private async setKeyImage(action: KeyAction<T>, image: KeyImage) {
-    const url = keyImageUrl(image);
+  private async setKeyImage(action: KeyAction<T>, image: KeyImage | string) {
+    const url = typeof image === 'string' ? image : keyImageUrl(image);
     if (this.lastRendered.get(action.id) === url) return;
     this.lastRendered.set(action.id, url);
     await action.setImage(url);

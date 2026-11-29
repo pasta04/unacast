@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>unacast</title>
+    <script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
+  </head>
+  <body>
+    <sdpi-item label="表示する取得先">
+      <sdpi-checkbox-list setting="sources" columns="2">
+        <option value="bbs">掲示板</option>
+        <option value="jpnkn">jpnkn Fast</option>
+        <option value="youtube">YouTube</option>
+        <option value="twitch">Twitch</option>
+        <option value="niconico">ニコ生</option>
+        <option value="twitcasting">ツイキャス</option>
+        <option value="stt">ローカル音声認識</option>
+      </sdpi-checkbox-list>
+    </sdpi-item>
+    <sdpi-item label="">
+      <p style="margin: 0; font-size: 11px">選ばない場合は、unacast で設定済みの取得先をすべて表示します。名前が薄いのは配信画面に表示しない取得先です。</p>
+    </sdpi-item>
+    <sdpi-item label="unacast のポート">
+      <sdpi-textfield setting="port" global placeholder="3940" pattern="[0-9]*"></sdpi-textfield>
+    </sdpi-item>
+    <sdpi-item label="">
+      <p style="margin: 0; font-size: 11px">unacast の設定の「Stream Deck 連携」の待ち受けポートと同じ値にします (全ボタン共通)。</p>
+    </sdpi-item>
+  </body>
+</html>
