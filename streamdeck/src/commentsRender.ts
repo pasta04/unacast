@@ -26,9 +26,8 @@ export const parseCommentFontSize = (value: unknown): number => {
 const lineHeightOf = (fontSize: number) => Math.round(fontSize * 1.45);
 const linesOf = (fontSize: number) => Math.max(1, Math.floor((SEGMENT_HEIGHT - 4) / lineHeightOf(fontSize)));
 
-/** 「N件前」の札と、つながっていない時の表示の文字の大きさ (コメントの文字の大きさに関わらず同じ) */
+/** 「N件前」の札の文字の大きさ (大きくするとコメントを隠すので、コメントの文字の大きさに関わらず同じ) */
 const LABEL_FONT_SIZE = 13;
-const STATUS_FONT_SIZE = 16;
 const PADDING_X = 6;
 
 /** 取得先ごとの名前の色 */
@@ -106,8 +105,13 @@ export const commentsCanvasBody = (canvas: CommentsCanvas, width: number): strin
   const lineHeight = lineHeightOf(fontSize);
   const maxLines = linesOf(fontSize);
   const parts: string[] = [`<rect width="${width}" height="${SEGMENT_HEIGHT}" fill="#000000"/>`];
-  const centerText = (text: string) =>
-    `<text x="${width / 2}" y="${SEGMENT_HEIGHT / 2}" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${STATUS_FONT_SIZE}" fill="${MUTED_COLOR}">${escapeXml(text)}</text>`;
+  // 「コメント待ち」「unacast 未接続」などの表示。コメントと同じ大きさにするが、
+  // 1 枠 (並べた時は全体の幅) に収まらない時は収まる大きさまで小さくする
+  const centerText = (text: string) => {
+    const widthAt1px = [...text].reduce((sum, c) => sum + charWidth(c, 1), 0);
+    const size = Math.min(fontSize, Math.floor((width - PADDING_X * 2) / widthAt1px));
+    return `<text x="${width / 2}" y="${SEGMENT_HEIGHT / 2}" dominant-baseline="central" text-anchor="middle" font-family="sans-serif" font-size="${size}" fill="${MUTED_COLOR}">${escapeXml(text)}</text>`;
+  };
 
   if (canvas.offlineText) return parts.concat(centerText(canvas.offlineText)).join('');
   const end = canvas.comments.length - canvas.scrollBack;
