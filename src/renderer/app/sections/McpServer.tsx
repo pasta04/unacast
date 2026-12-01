@@ -13,7 +13,8 @@ export const McpServer: React.FC = () => {
   const [status, setStatus] = React.useState<McpStatus | null>(null);
   const [portText, setPortText] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
+  /** 直前に登録コマンドをコピーしたエージェント */
+  const [copied, setCopied] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let active = true;
@@ -50,11 +51,17 @@ export const McpServer: React.FC = () => {
     if (port !== status.port) update({ port });
   };
 
-  const command = status ? `claude mcp add --transport http unacast ${status.url}` : '';
-  const copyCommand = () => {
+  /** エージェントごとの登録コマンド */
+  const commands = status
+    ? [
+        { agent: 'Claude Code', command: `claude mcp add --transport http unacast ${status.url}` },
+        { agent: 'Codex', command: `codex mcp add unacast --url ${status.url}` },
+      ]
+    : [];
+  const copyCommand = (agent: string, command: string) => {
     void writeClipboardText(command).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopied(agent);
+      setTimeout(() => setCopied((current) => (current === agent ? null : current)), 1500);
     });
   };
 
@@ -67,12 +74,13 @@ export const McpServer: React.FC = () => {
       help={
         <>
           <Box>
-            Claude Code などの AI エージェントから、unacast の状態や受信したコメントを見たり、設定を変えたり、サーバーの起動・停止などの操作をしたりできます (MCP: Model Context
-            Protocol)。
+            Claude Code・Codex などの AI エージェントから、unacast の状態や受信したコメントを見たり、設定を変えたり、サーバーの起動・停止などの操作をしたりできます (MCP: Model
+            Context Protocol)。
           </Box>
           <Box sx={{ mt: 1 }}>
-            使い方: 「MCP サーバーを有効にする」をオンにし、エージェントに下の URL を登録してください。Claude Code なら「登録コマンドをコピー」で写したコマンドを実行します。URL
-            で登録できないアプリでは、npx mcp-remote (URL) を中継に使えます。
+            使い方: 「MCP サーバーを有効にする」をオンにし、エージェントに下の URL を登録してください。Claude Code・Codex
+            なら、それぞれの「登録コマンドをコピー」で写したコマンドを実行します。そのほかのエージェントでは、HTTP (Streamable HTTP) の MCP サーバーとして URL
+            を登録してください。URL で登録できないアプリでは、npx mcp-remote (URL) を中継に使えます。
           </Box>
           <Box sx={{ mt: 1 }}>
             「設定の変更・操作を許可する」がオフの間は、状態・コメント・設定を見ることだけができます。オンにすると、エージェントが全ての設定を変えたり、サーバーを止めたり、コメントを流したりできるようになります。
@@ -109,14 +117,16 @@ export const McpServer: React.FC = () => {
         <StatusDot color={dotColor} />
         {statusText}
       </Typography>
-      <Box sx={{ mt: 1 }}>
-        <Button size="small" variant="outlined" disabled={!status} onClick={copyCommand}>
-          {copied ? 'コピーしました' : '登録コマンドをコピー'}
-        </Button>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, wordBreak: 'break-all' }}>
-          {command}
-        </Typography>
-      </Box>
+      {commands.map(({ agent, command }) => (
+        <Box key={agent} sx={{ mt: 1 }}>
+          <Button size="small" variant="outlined" onClick={() => copyCommand(agent, command)}>
+            {copied === agent ? 'コピーしました' : `${agent} の登録コマンドをコピー`}
+          </Button>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, wordBreak: 'break-all' }}>
+            {command}
+          </Typography>
+        </Box>
+      ))}
     </SectionPanel>
   );
 };
