@@ -21,6 +21,7 @@ import { getRemoteCommentHistory } from '../remoteControl/comments';
 import { describeConfig } from '../remoteControl/configSchema';
 import { requestRenderer } from '../remoteControl/rendererRequest';
 import { postExternalComment } from '../externalApi/routes';
+import { filterLog, formatEntry, LOG_LEVELS, oldLogPath, parseLog, readLogFile } from './logs';
 const log = electronlog.scope('mcpServer');
 
 export const DEFAULT_MCP_PORT = 3941;
@@ -43,6 +44,10 @@ export type McpStatus = McpSettings & {
   /** 接続先の URL */
   url: string;
 };
+
+/** get_logs で返す件数の上限と、返す文字数の目安の上限 (エージェントが読み切れる量に抑える) */
+const LOG_LIMIT_MAX = 1000;
+const LOG_CHARS_MAX = 100_000;
 
 /** サーバーの起動・停止を待つ最長の時間 */
 const SERVER_WAIT_MS = 15000;
@@ -142,6 +147,51 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
       } catch (e) {
         return fail(`設定を取得できませんでした: ${e instanceof Error ? e.message : String(e)}`);
       }
+    },
+  );
+
+  server.registerTool(
+    'get_logs',
+    {
+      title: 'ログの取得',
+      description:
+        'unacast のログ (main.log) を新しい方から返します (返す順は古い順)。エラーの調査に使ってください。level で重さ (error > warn > info > verbose > debug)、scope で部品の名前 (例: Youtube-chat, startServer, remoteControl)、contains で本文の文字、since_minutes で直近何分かを絞り込めます。ログファイルの場所も返すので、ファイルを読めるなら直接読むこともできます。ログには設定の値 (取得先の ID・フォルダのパスなど) や受信したコメントも含まれます。',
+      inputSchema: {
+        level: z.enum(LOG_LEVELS).optional().describe('この重さ以上だけ (例: warn なら warn と error)'),
+        scope: z.string().optional().describe('部品の名前に含まれる文字'),
+        contains: z.string().optional().describe('本文に含まれる文字'),
+        since_minutes: z.number().positive().optional().describe('直近何分のログだけ'),
+        limit: z.number().int().min(1).max(LOG_LIMIT_MAX).optional().describe('最大何件 (既定 200)'),
+        include_old: z.boolean().optional().describe('1 つ前のログファイル (main.old.log) も読むか (既定 false)'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ level, scope, contains, since_minutes, limit, include_old }) => {
+      const path = electronlog.transports.file.getFile().path;
+      const files = include_old ? [oldLogPath(path), path] : [path];
+      const entries = parseLog(files.map(readLogFile).join('\n'));
+      const matched = filterLog(entries, {
+        level,
+        scope,
+        contains,
+        since: since_minutes !== undefined ? new Date(Date.now() - since_minutes * 60_000) : undefined,
+        limit: limit ?? 200,
+      });
+      // 長すぎる時は古い方を削る
+      const lines: string[] = [];
+      let chars = 0;
+      for (let i = matched.length - 1; i >= 0; i--) {
+        const line = formatEntry(matched[i]);
+        if (chars + line.length > LOG_CHARS_MAX && lines.length > 0) break;
+        lines.unshift(line);
+        chars += line.length;
+      }
+      return json({
+        files: { current: path, old: oldLogPath(path) },
+        count: lines.length,
+        ...(lines.length < matched.length ? { truncated: `長すぎるため古い ${matched.length - lines.length} 件を省きました。条件を絞ってください` } : {}),
+        lines,
+      });
     },
   );
 
