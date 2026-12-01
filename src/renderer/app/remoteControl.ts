@@ -12,10 +12,12 @@ import electronlog from 'electron-log/renderer';
 import { electronEvent } from '../../main/const';
 import { REMOTE_SOURCES, type RemoteConfigChange, type RemoteSource } from '../../main/remoteControl/protocol';
 import type { RendererRemoteCommand, RendererRemoteState } from '../../main/remoteControl';
+import type { RendererRequestMessage, RendererResponseMessage } from '../../main/remoteControl/rendererRequest';
+import { validateConfigPatch, type ConfigPatchResult } from '../../main/remoteControl/configSchema';
 import { useAppStore, type ConnectionStatusKey, type StoreState } from './store';
 import { loadConfigFromStorage, saveConfigToStorage, type AppConfig } from './config';
 import { getStatusColor } from './sections/common';
-import { sendApplyConfig, sendCommentTest, sendOpenThreadBrowser } from './ipc';
+import { sendApplyConfig, sendChatWindowCss, sendCommentTest, sendOpenThreadBrowser } from './ipc';
 import { canStartServer, startServer, stopServer } from './serverActions';
 
 const log = electronlog.scope('remoteControl');
@@ -82,11 +84,54 @@ const applyConfigChange = (change: RemoteConfigChange) => {
   const stored = loadConfigFromStorage();
   saveConfigToStorage({ ...stored, ...toConfigPatch(change, stored) });
 
+  scheduleApply();
+};
+
+/** 反映 (設定画面の「適用」と同じ) を、少し待ってからまとめて行う */
+const scheduleApply = () => {
   if (applyTimer) clearTimeout(applyTimer);
   applyTimer = setTimeout(() => {
     applyTimer = null;
     sendApplyConfig(useAppStore.getState().appliedConfig);
   }, APPLY_DEBOUNCE_MS);
+};
+
+/**
+ * 外部 (MCP サーバー・Stream Deck) からの設定の変更を確かめ、変えた項目だけを保存・反映する。
+ * 入れ子の項目は、適用済みの値・設定画面の値・保存済みの値それぞれに対して変える部分だけを当てるので、
+ * 設定画面で編集中のほかの項目は消えない
+ */
+export const applyConfigPatch = (input: unknown): ConfigPatchResult => {
+  const state = useAppStore.getState();
+  const applied = validateConfigPatch(input, state.appliedConfig as unknown as Record<string, unknown>);
+  if (!applied.ok || applied.changed.length === 0) return applied;
+  const edited = validateConfigPatch(input, state.config as unknown as Record<string, unknown>);
+  const stored = loadConfigFromStorage();
+  const storedPatch = validateConfigPatch(input, stored as unknown as Record<string, unknown>);
+  useAppStore.setState({
+    appliedConfig: { ...state.appliedConfig, ...applied.patch },
+    config: { ...state.config, ...(edited.ok ? edited.patch : applied.patch) },
+  });
+  saveConfigToStorage({ ...stored, ...(storedPatch.ok ? storedPatch.patch : applied.patch) });
+  log.info(`[config.patch] ${applied.changed.join(', ')}`);
+  // チャットウィンドウの CSS は「適用」とは別に送る (設定画面の「チャットウィンドウのスタイル」と同じ)
+  if (applied.changed.includes('chatWindowCss')) sendChatWindowCss(useAppStore.getState().appliedConfig.chatWindowCss);
+  scheduleApply();
+  return applied;
+};
+
+/** main からの問い合わせに答える */
+const handleRequest = (request: RendererRequestMessage): unknown => {
+  switch (request.method) {
+    case 'config.get': {
+      const s = useAppStore.getState();
+      return { config: s.appliedConfig, dirty: JSON.stringify(s.config) !== JSON.stringify(s.appliedConfig) };
+    }
+    case 'config.patch':
+      return applyConfigPatch(request.payload);
+    default:
+      throw new Error(`unknown request: ${String(request.method)}`);
+  }
 };
 
 const executeCommand = (command: RendererRemoteCommand) => {
@@ -119,6 +164,16 @@ const executeCommand = (command: RendererRemoteCommand) => {
 /** リモート操作の受け付けと状態の送信を始める。アプリ起動時に一度だけ呼ぶ */
 export const initRemoteControl = () => {
   ipcRenderer.on(electronEvent.REMOTE_COMMAND, (_event: unknown, command: RendererRemoteCommand) => executeCommand(command));
+  ipcRenderer.on(electronEvent.REMOTE_REQUEST, (_event: unknown, request: RendererRequestMessage) => {
+    let response: RendererResponseMessage;
+    try {
+      response = { id: request.id, result: handleRequest(request) };
+    } catch (e) {
+      log.error(e);
+      response = { id: request.id, error: e instanceof Error ? e.message : String(e) };
+    }
+    ipcRenderer.send(electronEvent.REMOTE_RESPONSE, response);
+  });
 
   let last = '';
   const sync = (s: StoreState) => {

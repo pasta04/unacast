@@ -117,6 +117,11 @@ export type RemoteCommand =
   | { command: 'speech.stop' }
   | { command: 'chatWindow.set'; patch: Partial<RemoteState['chatWindow']> }
   | ({ command: 'config.set' } & RemoteConfigChange)
+  /**
+   * 設定を変える。patch は {"項目名": 値}。入れ子の項目は変える部分だけでよく、配列は丸ごと置き換える。
+   * 全項目を変えられる (項目の説明は unacast の src/main/remoteControl/configSchema.ts)。不正な値なら何も変えずに失敗を返す
+   */
+  | { command: 'config.patch'; patch: Record<string, unknown> }
   | { command: 'thread.openBrowser' }
   /** 設定画面の「テスト」と同じく、テストのコメントを流す */
   | { command: 'comment.test' };

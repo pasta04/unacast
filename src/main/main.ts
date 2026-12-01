@@ -15,6 +15,7 @@ import { registerSpeechControlHandlers } from './speechControl';
 import { applyMediaDeviceWorkarounds, registerMediaDeviceHandlers } from './mediaDevices';
 import { registerYoutubeAuthHandlers } from './youtube-chat/youtubeAuth';
 import { initRemoteControl } from './remoteControl';
+import { initMcpServer } from './mcpServer';
 import { applyChatWindowRuntimeMode, chatWindowCreateOptions, loadChatWindowMode, registerChatWindowModeHandlers } from './chatWindowMode';
 import SherpaSpeechToText from './sherpaStt';
 import { electronEvent } from './const';
@@ -272,6 +273,7 @@ if (!app.requestSingleInstanceLock()) {
     registerYoutubeAuthHandlers();
     registerChatWindowModeHandlers(recreateChatWindow);
     initRemoteControl();
+    initMcpServer();
     initializeSherpaStt(globalThis.electron.sherpaStt);
 
     applyTaskbarState();

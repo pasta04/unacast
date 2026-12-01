@@ -55,6 +55,13 @@ export const electronEvent = {
   REMOTE_RENDERER_STATE: 'remote-renderer-state',
   /** リモート操作: 設定画面で実行する操作 (サーバー起動・停止、設定の変更など) (main → renderer) */
   REMOTE_COMMAND: 'remote-command',
+  /** リモート操作・MCP サーバー: 設定画面への問い合わせ (main → renderer) と、その答え (renderer → main) */
+  REMOTE_REQUEST: 'remote-request',
+  REMOTE_RESPONSE: 'remote-response',
+  /** MCP サーバー: 受け口の状態取得・設定変更・状態変更通知 */
+  GET_MCP_STATUS: 'get-mcp-status',
+  SET_MCP_SETTINGS: 'set-mcp-settings',
+  MCP_STATUS_UPDATED: 'mcp-status-updated',
   /**
    * YouTube のログイン状態 (ボット確認の対処用)。ブラウザから書き出した Cookie の取り込み・削除・状態取得・状態変更通知。
    * アプリ内でのログインは、Google が組み込みのブラウザからのログインを拒否するため使えない

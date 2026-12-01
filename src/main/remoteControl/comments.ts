@@ -7,8 +7,10 @@
 import { decodeNumericCharRefs, unescapeHtml } from '../util';
 import type { RemoteComment, RemoteCommentPart } from './protocol';
 
-/** 覚えておく件数 (接続した時にまとめて送る) */
-export const REMOTE_COMMENT_HISTORY = 50;
+/** 覚えておく件数 (MCP サーバーの get_recent_comments で取れる範囲) */
+export const REMOTE_COMMENT_HISTORY = 200;
+/** Stream Deck などが接続した時にまとめて送る件数 */
+export const REMOTE_COMMENT_HISTORY_ON_CONNECT = 50;
 /** 本文の最大文字数 */
 const MAX_TEXT_LENGTH = 300;
 /** 部品に分けて送るエモートの最大数 (多すぎるコメントは部品に分けず、text だけにする) */

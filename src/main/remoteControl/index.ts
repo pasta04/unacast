@@ -17,7 +17,8 @@ import { electronEvent } from '../const';
 import { getChatWindowMode, setChatWindowMode } from '../chatWindowMode';
 import { isSpeechActive, stopSpeech } from '../speechControl';
 import { getDisplayClientCount } from '../startServer';
-import { getRemoteCommentHistory, subscribeRemoteComments } from './comments';
+import { getRemoteCommentHistory, REMOTE_COMMENT_HISTORY_ON_CONNECT, subscribeRemoteComments } from './comments';
+import { requestRenderer } from './rendererRequest';
 import {
   REMOTE_PROTOCOL_VERSION,
   REMOTE_SOURCES,
@@ -136,6 +137,9 @@ export const parseRemoteCommand = (raw: any): RemoteCommand | string => {
       if (Object.keys(patch).length === 0) return 'patch is empty';
       return { command: 'chatWindow.set', patch };
     }
+    case 'config.patch':
+      if (typeof raw.patch !== 'object' || raw.patch === null || Array.isArray(raw.patch)) return 'patch must be an object';
+      return { command: 'config.patch', patch: raw.patch };
     case 'config.set':
       switch (raw.key) {
         case 'playSe':
@@ -159,8 +163,14 @@ export const parseRemoteCommand = (raw: any): RemoteCommand | string => {
   }
 };
 
-const executeCommand = async (command: RemoteCommand) => {
+/** 操作を実行する (Stream Deck・MCP サーバーから)。失敗したら例外を投げる */
+export const executeRemoteCommand = async (command: RemoteCommand) => {
   switch (command.command) {
+    case 'config.patch': {
+      const result = await requestRenderer('config.patch', command.patch);
+      if (!result.ok) throw new Error(result.errors.join('\n'));
+      return;
+    }
     case 'speech.stop':
       stopSpeech();
       return;
@@ -170,7 +180,7 @@ const executeCommand = async (command: RemoteCommand) => {
     default: {
       const win = globalThis.electron?.mainWindow;
       if (!win || win.isDestroyed()) throw new Error('main window is not ready');
-      win.webContents.send(electronEvent.REMOTE_COMMAND, command satisfies RendererRemoteCommand);
+      win.webContents.send(electronEvent.REMOTE_COMMAND, command as RendererRemoteCommand);
     }
   }
 };
@@ -195,7 +205,7 @@ const handleMessage = async (ws: WebSocket, data: unknown) => {
   }
   log.info(`[command] ${JSON.stringify(command)}`);
   try {
-    await executeCommand(command);
+    await executeRemoteCommand(command);
     send(ws, { type: 'result', id, ok: true });
   } catch (e: any) {
     log.error(e);
@@ -246,7 +256,7 @@ const startServer = () =>
     wss.on('connection', (ws) => {
       log.info(`client connected (${wss.clients.size})`);
       send(ws, { type: 'state', version: REMOTE_PROTOCOL_VERSION, state: buildRemoteState() });
-      send(ws, { type: 'comments', reset: true, comments: getRemoteCommentHistory() });
+      send(ws, { type: 'comments', reset: true, comments: getRemoteCommentHistory().slice(-REMOTE_COMMENT_HISTORY_ON_CONNECT) });
       ws.on('message', (data) => void handleMessage(ws, data));
       ws.on('close', () => {
         log.info(`client disconnected (${wss.clients.size})`);
