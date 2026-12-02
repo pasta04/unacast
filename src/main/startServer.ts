@@ -18,11 +18,12 @@ import { splitYomikoText, applyYomikoOmit, parseResNumberList, isYomikoSkippedRe
 import { registerExternalApiRoutes } from './externalApi/routes';
 import { beginSpeechSession, setSpeechStopHandler, sleepUnlessStopped } from './speechControl';
 import { clearRemoteComments, pushRemoteComments } from './remoteControl/comments';
+import { pickKnownConfig } from './remoteControl/configSchema';
 // レス取得APIをセット
 import getRes, { getRes as getBbsResponse, getThreadList, threadUrlToBoardInfo } from './getRes';
 import { CommentItem, ImageItem } from './youtube-chat/parser';
 import bouyomiChan from './bouyomi-chan';
-import VoiceVoxClient from './voicevox';
+import VoiceVoxClient, { type VoiceVoxMode } from './voicevox';
 import { spawn } from 'child_process';
 import { electronEvent, StartServerResult } from './const';
 import NiconamaComment from './niconama';
@@ -177,6 +178,28 @@ const loadVoiceVox = async (config_voicevox: (typeof config)['voicevox'], force 
   globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_VOICEVOX_CONFIG, configuration);
 };
 
+export type VoiceVoxState = {
+  /** つながっているか (まだ読み込んでいない時も false) */
+  connected: boolean;
+  /** 接続方式。dll-*: VOICEVOX CORE を直接使う, http: VOICEVOX エンジン (アプリの起動が必要), none: つながっていない */
+  mode: VoiceVoxMode;
+};
+
+/** VOICEVOX の接続状態 */
+export const getVoiceVoxState = (): VoiceVoxState => ({ connected: voiceVox?.available ?? false, mode: voiceVox?.mode ?? 'none' });
+
+/** VOICEVOX の話者とスタイルの一覧を返す。つながっていなければ、設定の場所につなぎ直してから返す (つながらなければ空) */
+export const getVoiceVoxSpeakers = async (cfg: Pick<(typeof globalThis)['config'], 'voicevox' | 'bouyomiVolume'>) => {
+  if (!voiceVox?.available) {
+    const loading = loadVoiceVox(cfg.voicevox);
+    // loadVoiceVox は話者と音量を設定しないので、ここで合わせる (サーバー起動中なら次の読み上げから使われる)
+    voiceVox.speaker = cfg.voicevox.speakerAndStyle;
+    voiceVox.volume = cfg.bouyomiVolume;
+    await loading;
+  }
+  return voiceVox.speakers.map((speaker) => ({ speaker: speaker.name, styles: speaker.styles.map((style) => style.name) }));
+};
+
 ipcMain.on(electronEvent.LOAD_VOICEVOX, async (event: any, config_voicevox: (typeof config)['voicevox']) => {
   loadVoiceVox(config_voicevox, false);
 });
@@ -186,7 +209,7 @@ ipcMain.on(electronEvent.LOAD_VOICEVOX, async (event: any, config_voicevox: (typ
  */
 ipcMain.on(electronEvent.APPLY_CONFIG, async (event: any, config: (typeof globalThis)['config']) => {
   log.info('[apply-config] start');
-  log.info(config);
+  log.info(pickKnownConfig(config));
 
   // スレURLの表記補正 (l50 / 127n- 等のレス範囲表記を除去)。renderer 側でも補正するが、
   // 旧設定の持ち込み等に備えて main 側でも通す
@@ -293,7 +316,7 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
   globalThis.config = config;
 
   log.debug('[startServer]設定値 = ');
-  log.debug(globalThis.config);
+  log.debug(pickKnownConfig(globalThis.config));
 
   // 指定したポートで待ち受け開始。コメントの取得などを始める前に成否を確かめ、
   // 失敗した時は何も始めずに、起動していない状態へ戻して理由を返す。
@@ -338,14 +361,24 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
     external: globalThis.config.external?.iconDir ?? '',
   });
 
-  // 各種アイコンをホストするためのパスを設定
-  if (globalThis.electron.iconList.bbsIconDir) app.use('/bbs', express.static(globalThis.electron.iconList.bbsIconDir));
-  if (globalThis.electron.iconList.youtubeIconDir) app.use('/youtube', express.static(globalThis.electron.iconList.youtubeIconDir));
-  if (globalThis.electron.iconList.twitchIconDir) app.use('/twitch', express.static(globalThis.electron.iconList.twitchIconDir));
-  if (globalThis.electron.iconList.niconicoIconDir) app.use('/niconico', express.static(globalThis.electron.iconList.niconicoIconDir));
-  if (globalThis.electron.iconList.twitcastingIconDir) app.use('/twitcasting', express.static(globalThis.electron.iconList.twitcastingIconDir));
-  if (globalThis.electron.iconList.sttIconDir) app.use('/stt', express.static(globalThis.electron.iconList.sttIconDir));
-  if (globalThis.electron.iconList.externalIconDir) app.use('/external', express.static(globalThis.electron.iconList.externalIconDir));
+  // 各種アイコンをホストするためのパスを設定。
+  // 起動中に設定の変更 (MCP サーバーなどから) でフォルダが変わることがあるので、要求のたびに今のフォルダを見る
+  const iconDirKeys = {
+    '/bbs': 'bbsIconDir',
+    '/youtube': 'youtubeIconDir',
+    '/twitch': 'twitchIconDir',
+    '/niconico': 'niconicoIconDir',
+    '/twitcasting': 'twitcastingIconDir',
+    '/stt': 'sttIconDir',
+    '/external': 'externalIconDir',
+  } as const;
+  for (const [urlPath, key] of Object.entries(iconDirKeys)) {
+    app.use(urlPath, (req, res, next) => {
+      const dir = globalThis.electron.iconList[key];
+      if (dir) express.static(dir)(req, res, next);
+      else next();
+    });
+  }
 
   // SEを取得する
   if (globalThis.config.sePath) {

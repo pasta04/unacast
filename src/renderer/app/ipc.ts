@@ -7,6 +7,7 @@ import type { AppConfig } from './config';
 import type { ChatWindowMode } from '../../main/chatWindowMode';
 import type { YoutubeCookieImportResult, YoutubeLoginState, YoutubeLoginTestResult } from '../../main/youtube-chat/youtubeAuth';
 import type { RemoteControlSettings, RemoteControlStatus } from '../../main/remoteControl';
+import type { McpSettings, McpStatus } from '../../main/mcpServer';
 
 const log = electronlog.scope('renderer-react');
 
@@ -236,6 +237,21 @@ export const invokeGetRemoteControlStatus = (): Promise<RemoteControlStatus> => 
 /** リモート操作の受け口の設定 (有効/無効・ポート) を変える。変更後の状態が返る */
 export const invokeSetRemoteControlSettings = (patch: Partial<RemoteControlSettings>): Promise<RemoteControlStatus> =>
   ipcRenderer.invoke(electronEvent.SET_REMOTE_CONTROL_SETTINGS, patch);
+
+/** MCP サーバーの状態を取得する */
+export const invokeGetMcpStatus = (): Promise<McpStatus> => ipcRenderer.invoke(electronEvent.GET_MCP_STATUS);
+
+/** MCP サーバーの設定 (有効/無効・ポート・変更と操作の許可) を変える。変更後の状態が返る */
+export const invokeSetMcpSettings = (patch: Partial<McpSettings>): Promise<McpStatus> => ipcRenderer.invoke(electronEvent.SET_MCP_SETTINGS, patch);
+
+/** MCP サーバーの状態の変化を購読する。戻り値で購読を解除する */
+export const subscribeMcpStatus = (listener: (status: McpStatus) => void) => {
+  const handler = (_event: any, status: McpStatus) => listener(status);
+  ipcRenderer.on(electronEvent.MCP_STATUS_UPDATED, handler);
+  return () => {
+    ipcRenderer.removeListener(electronEvent.MCP_STATUS_UPDATED, handler);
+  };
+};
 
 /** リモート操作の受け口の状態の変化 (接続数など) を購読する。戻り値で購読を解除する */
 export const subscribeRemoteControlStatus = (listener: (status: RemoteControlStatus) => void) => {

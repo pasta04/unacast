@@ -163,12 +163,12 @@ class CommentIcons {
     return icon;
   };
   getStt = () => {
+    // 専用アイコンがなければ BBS のアイコンを流用する
+    if (this.sttIconList.length === 0) return this.getBbs();
     let icon = '';
-    // 専用アイコンがなければ BBS のアイコンを使う
-    const list = this.sttIconList.length !== 0 ? this.sttIconList : this.bbsIconList;
     try {
-      const num = Math.floor(list.length * Math.random());
-      const iconPath = list[num];
+      const num = Math.floor(this.sttIconList.length * Math.random());
+      const iconPath = this.sttIconList[num];
       icon = `/stt/${iconPath}`;
     } catch (e) {
       log.error(e);
