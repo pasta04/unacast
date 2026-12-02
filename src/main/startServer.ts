@@ -360,14 +360,24 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
     external: globalThis.config.external?.iconDir ?? '',
   });
 
-  // 各種アイコンをホストするためのパスを設定
-  if (globalThis.electron.iconList.bbsIconDir) app.use('/bbs', express.static(globalThis.electron.iconList.bbsIconDir));
-  if (globalThis.electron.iconList.youtubeIconDir) app.use('/youtube', express.static(globalThis.electron.iconList.youtubeIconDir));
-  if (globalThis.electron.iconList.twitchIconDir) app.use('/twitch', express.static(globalThis.electron.iconList.twitchIconDir));
-  if (globalThis.electron.iconList.niconicoIconDir) app.use('/niconico', express.static(globalThis.electron.iconList.niconicoIconDir));
-  if (globalThis.electron.iconList.twitcastingIconDir) app.use('/twitcasting', express.static(globalThis.electron.iconList.twitcastingIconDir));
-  if (globalThis.electron.iconList.sttIconDir) app.use('/stt', express.static(globalThis.electron.iconList.sttIconDir));
-  if (globalThis.electron.iconList.externalIconDir) app.use('/external', express.static(globalThis.electron.iconList.externalIconDir));
+  // 各種アイコンをホストするためのパスを設定。
+  // 起動中に設定の変更 (MCP サーバーなどから) でフォルダが変わることがあるので、要求のたびに今のフォルダを見る
+  const iconDirKeys = {
+    '/bbs': 'bbsIconDir',
+    '/youtube': 'youtubeIconDir',
+    '/twitch': 'twitchIconDir',
+    '/niconico': 'niconicoIconDir',
+    '/twitcasting': 'twitcastingIconDir',
+    '/stt': 'sttIconDir',
+    '/external': 'externalIconDir',
+  } as const;
+  for (const [urlPath, key] of Object.entries(iconDirKeys)) {
+    app.use(urlPath, (req, res, next) => {
+      const dir = globalThis.electron.iconList[key];
+      if (dir) express.static(dir)(req, res, next);
+      else next();
+    });
+  }
 
   // SEを取得する
   if (globalThis.config.sePath) {

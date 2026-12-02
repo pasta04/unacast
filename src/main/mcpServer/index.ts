@@ -132,7 +132,7 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
     {
       title: '設定の取得',
       description:
-        'unacast の全設定の現在値と、項目ごとの説明 (型・取りうる値・範囲・反映のタイミング) を返します。applies が serverStart の項目は、次にサーバーを起動した時に反映されます。設定を変える前に、ここで項目の名前と取りうる値を確かめてください。',
+        'unacast の全設定の現在値と、項目ごとの説明 (型・取りうる値・範囲・反映のタイミング) を返します。applies が immediate の項目はすぐ、serverStart の項目は次にサーバーを起動した時に反映されます。serverStopped の項目は配信画面に影響するため、サーバーの停止中だけ変えられます。設定を変える前に、ここで項目の名前と取りうる値を確かめてください。',
       inputSchema: {
         include_descriptions: z.boolean().optional().describe('項目の説明も返すか (既定 true)'),
       },
@@ -226,7 +226,7 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
     {
       title: '設定の変更',
       description:
-        '設定を変えます。changes は {"項目名": 値} の形で、複数の項目をまとめて渡せます。入れ子の項目は変える部分だけ渡せば、ほかはそのままです (例: {"voicevox": {"speakerAndStyle": "..."}})。配列 (ngWords, yomikoDictionary など) は丸ごと置き換えます。項目名と取りうる値は get_config で確かめてください。不正な値が 1 つでもあれば、何も変えずに理由を返します。変えた項目は保存され、設定画面の「適用」と同じく反映されます (設定画面で編集中のほかの項目には触れません)。',
+        '設定を変えます。changes は {"項目名": 値} の形で、複数の項目をまとめて渡せます。入れ子の項目は変える部分だけ渡せば、ほかはそのままです (例: {"voicevox": {"speakerAndStyle": "..."}})。配列 (ngWords, yomikoDictionary など) は丸ごと置き換えます。項目名と取りうる値は get_config で確かめてください。不正な値が 1 つでもあれば、何も変えずに理由を返します。applies が serverStopped の項目 (取得先の ID・表示タイプ・表示順など) は、サーバーの起動中は変えられません。変えるためにサーバーを止めると配信画面の表示も止まるので、止める前に利用者に確かめてください。変えた項目は保存され、設定画面の「適用」と同じく反映されます (設定画面で編集中のほかの項目には触れません)。',
       inputSchema: {
         changes: z.record(z.string(), z.unknown()).describe('変える項目と値 ({"項目名": 値})'),
       },

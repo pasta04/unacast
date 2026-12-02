@@ -11,9 +11,11 @@
 /**
  * 反映のタイミング。
  * - immediate: 変えるとすぐ (設定画面の「適用」と同じ)
- * - serverStart: 次にサーバーを起動した時 (取得先への接続・待ち受けポートなど、起動時にだけ読む項目)
+ * - serverStart: 次にサーバーを起動した時 (起動時にだけ読む項目)
+ * - serverStopped: サーバーの停止中だけ変えられる。配信画面に影響するため、設定画面で起動中に変えられないようにしている項目。
+ *   外部からの変更も、起動中は断る (設定画面の disabled={isServerRunning} と合わせること)
  */
-export type ConfigApplies = 'immediate' | 'serverStart';
+export type ConfigApplies = 'immediate' | 'serverStart' | 'serverStopped';
 
 type Common = {
   /** 説明 (日本語) */
@@ -41,19 +43,19 @@ export const configSchema = {
   // --- レス・コメント取得先
   url: { type: 'string', description: '読み込む掲示板のスレッド URL (例: https://jbbs.shitaraba.net/bbs/read.cgi/game/12345/1234567890/)。空なら掲示板は読まない' },
   resNumber: { type: 'string', description: '掲示板を読み始めるレス番号。空なら最新のレスから', applies: 'serverStart' },
-  jpnknFastBoardId: { type: 'string', description: 'jpnkn Fast インターフェースの板 ID。空なら使わない', applies: 'serverStart' },
-  youtubeId: { type: 'string', description: 'YouTube のチャンネル ID (UC で始まる)。配信中のライブを探してコメントを取得する。空なら使わない', applies: 'serverStart' },
-  youtubeLiveId: { type: 'string', description: 'YouTube の配信 (動画) ID。チャンネル ID より優先する。空なら使わない', applies: 'serverStart' },
-  twitchId: { type: 'string', description: 'Twitch のユーザー ID (チャンネル名)。空なら使わない', applies: 'serverStart' },
-  niconicoId: { type: 'string', description: 'ニコニコ生放送のユーザー ID・コミュニティ ID など。空なら使わない', applies: 'serverStart' },
-  twitcastingId: { type: 'string', description: 'ツイキャスのユーザー ID。空なら使わない', applies: 'serverStart' },
+  jpnknFastBoardId: { type: 'string', description: 'jpnkn Fast インターフェースの板 ID。空なら使わない', applies: 'serverStopped' },
+  youtubeId: { type: 'string', description: 'YouTube のチャンネル ID (UC で始まる)。配信中のライブを探してコメントを取得する。空なら使わない', applies: 'serverStopped' },
+  youtubeLiveId: { type: 'string', description: 'YouTube の配信 (動画) ID。チャンネル ID より優先する。空なら使わない', applies: 'serverStopped' },
+  twitchId: { type: 'string', description: 'Twitch のユーザー ID (チャンネル名)。空なら使わない', applies: 'serverStopped' },
+  niconicoId: { type: 'string', description: 'ニコニコ生放送のユーザー ID・コミュニティ ID など。空なら使わない', applies: 'serverStopped' },
+  twitcastingId: { type: 'string', description: 'ツイキャスのユーザー ID。空なら使わない', applies: 'serverStopped' },
   sherpaStt: {
     type: 'object',
     description: 'ローカル音声認識 (マイクの声をコメントとして出す)',
     applies: 'serverStart',
     properties: {
-      enable: { type: 'boolean', description: '音声認識を使う' },
-      name: { type: 'string', description: '音声認識のコメントに出す名前' },
+      enable: { type: 'boolean', description: '音声認識を使う', applies: 'serverStopped' },
+      name: { type: 'string', description: '音声認識のコメントに出す名前', applies: 'serverStopped' },
       inputDevice: { type: 'string', description: 'マイクのデバイス ID ("default" は既定のマイク)' },
     },
   },
@@ -82,11 +84,11 @@ export const configSchema = {
   bbsAnonymousName: { type: 'string', description: '掲示板の匿名判定に使う名無しの名前。通常は空 (板の設定から自動で取る)' },
 
   // --- 表示
-  port: { ...PORT, description: '配信画面 (OBS のブラウザソースなど) の待ち受けポート', applies: 'serverStart' },
+  port: { ...PORT, description: '配信画面 (OBS のブラウザソースなど) の待ち受けポート', applies: 'serverStopped' },
   initMessage: { type: 'string', description: '配信画面に最初に出すテキスト' },
-  dispType: { type: 'number', enum: [0, 1], description: 'コメントの表示方法。0: チャット風 (流れる), 1: SpeechCast 風 (1件ずつ表示)' },
+  dispType: { type: 'number', enum: [0, 1], description: 'コメントの表示方法。0: チャット風 (流れる), 1: SpeechCast 風 (1件ずつ表示)', applies: 'serverStopped' },
   dispNumber: { type: 'number', integer: true, min: 1, nullable: true, description: '配信画面に残すコメントの数。null なら制限しない' },
-  dispSort: { type: 'boolean', description: 'コメントの表示順。true: 新着が下, false: 新着が上' },
+  dispSort: { type: 'boolean', description: 'コメントの表示順。true: 新着が下, false: 新着が上', applies: 'serverStopped' },
   minDisplayTime: { type: 'number', min: 0, description: 'SpeechCast 風の時、1件を表示しておく最短の秒数' },
   commentProcessType: { type: 'number', enum: [0, 1], description: 'コメントの処理方法。0: 新着を優先, 1: 1件ずつ順に処理' },
   newLine: { type: 'boolean', description: '名前と本文を改行で分ける' },
@@ -94,17 +96,17 @@ export const configSchema = {
   showNumber: { type: 'boolean', description: 'レス番号を表示する' },
   showName: { type: 'boolean', description: '名前を表示する' },
   showTime: { type: 'boolean', description: '時刻を表示する' },
-  wordBreak: { type: 'boolean', description: '横幅を超えた時に自動で改行する' },
+  wordBreak: { type: 'boolean', description: '横幅を超えた時に自動で改行する', applies: 'serverStopped' },
   thumbnail: { type: 'number', enum: [0, 1, 2], description: '画像 URL のサムネイル。0: 表示しない, 1: チャットウィンドウだけ, 2: チャットウィンドウと配信画面' },
   hideImgUrl: { type: 'boolean', description: '画像の URL を本文から隠す' },
   emoteAnimation: { type: 'boolean', description: 'Twitch のエモートを動かす' },
   emoteSize: { type: 'number', enum: [1, 2, 3], description: 'Twitch のエモートの大きさ (1〜3)' },
-  iconDirBbs: { type: 'string', description: '掲示板のコメントのアイコン画像のフォルダ (中の画像からランダムに使う)。空なら既定のアイコン' },
-  iconDirYoutube: { type: 'string', description: 'YouTube のコメントのアイコン画像のフォルダ。空なら投稿者のアイコン' },
-  iconDirTwitch: { type: 'string', description: 'Twitch のコメントのアイコン画像のフォルダ。空なら既定のアイコン' },
-  iconDirNiconico: { type: 'string', description: 'ニコ生のコメントのアイコン画像のフォルダ。空なら既定のアイコン' },
-  iconDirTwitcasting: { type: 'string', description: 'ツイキャスのコメントのアイコン画像のフォルダ。空なら投稿者のアイコン' },
-  iconDirStt: { type: 'string', description: '音声認識のコメントのアイコン画像のフォルダ。空なら既定のアイコン' },
+  iconDirBbs: { type: 'string', description: '掲示板のコメントのアイコン画像のフォルダ (中の画像からランダムに使う)。空なら既定のアイコン', applies: 'serverStopped' },
+  iconDirYoutube: { type: 'string', description: 'YouTube のコメントのアイコン画像のフォルダ。空なら投稿者のアイコン', applies: 'serverStopped' },
+  iconDirTwitch: { type: 'string', description: 'Twitch のコメントのアイコン画像のフォルダ。空なら既定のアイコン', applies: 'serverStopped' },
+  iconDirNiconico: { type: 'string', description: 'ニコ生のコメントのアイコン画像のフォルダ。空なら既定のアイコン', applies: 'serverStopped' },
+  iconDirTwitcasting: { type: 'string', description: 'ツイキャスのコメントのアイコン画像のフォルダ。空なら投稿者のアイコン', applies: 'serverStopped' },
+  iconDirStt: { type: 'string', description: '音声認識のコメントのアイコン画像のフォルダ。空なら既定のアイコン', applies: 'serverStopped' },
   sourceFilter: {
     type: 'object',
     description: '取得先ごとの出力先',
@@ -281,7 +283,7 @@ const validateValue = (
   current: unknown,
   path: string,
   errors: string[],
-  ctx: { changed: string[]; serverStart: string[] },
+  ctx: { changed: string[]; serverStart: string[]; locked: string[] },
   applies: ConfigApplies,
   whole: boolean,
 ): unknown => {
@@ -289,6 +291,7 @@ const validateValue = (
   const mark = (p: string) => {
     ctx.changed.push(p);
     if (effective === 'serverStart') ctx.serverStart.push(p);
+    if (effective === 'serverStopped') ctx.locked.push(p);
   };
   switch (schema.type) {
     case 'string':
@@ -373,7 +376,7 @@ const validateValue = (
         return current;
       }
       // 要素ごとの変化は数えず、配列が変わったかだけを見る
-      const itemCtx = { changed: [], serverStart: [] };
+      const itemCtx = { changed: [], serverStart: [], locked: [] };
       const next = value.map((item, i) => validateValue(schema.items, item, undefined, `${path}[${i}]`, errors, itemCtx, effective, true));
       if (JSON.stringify(next) !== JSON.stringify(current)) mark(path);
       return next;
@@ -383,12 +386,13 @@ const validateValue = (
 
 /**
  * 外部から渡された設定の変更 (トップレベルの項目 → 値。入れ子の項目は変える部分だけでよい) を確かめる。
- * どれか 1 つでも不正なら、何も変えずに理由を返す
+ * どれか 1 つでも不正なら、何も変えずに理由を返す。
+ * serverRunning なら、サーバーの停止中だけ変えられる項目 (serverStopped) の変更も断る
  */
-export const validateConfigPatch = (input: unknown, current: Record<string, unknown>): ConfigPatchResult => {
+export const validateConfigPatch = (input: unknown, current: Record<string, unknown>, serverRunning = false): ConfigPatchResult => {
   if (!isPlainObject(input)) return { ok: false, errors: ['変更は {"項目名": 値} の形のオブジェクトにしてください'] };
   const errors: string[] = [];
-  const ctx = { changed: [] as string[], serverStart: [] as string[] };
+  const ctx = { changed: [] as string[], serverStart: [] as string[], locked: [] as string[] };
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     const schema = (configSchema as Record<string, ConfigSchema>)[key];
@@ -397,6 +401,11 @@ export const validateConfigPatch = (input: unknown, current: Record<string, unkn
       continue;
     }
     patch[key] = validateValue(schema, value, current[key], key, errors, ctx, 'immediate', false);
+  }
+  if (serverRunning && ctx.locked.length > 0) {
+    errors.push(
+      `${ctx.locked.join(', ')}: サーバーの起動中は変えられません (配信画面に影響するため)。サーバーを止めてから変えてください。止めると配信画面へのコメントの表示も止まります`,
+    );
   }
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, patch, changed: ctx.changed, serverStart: ctx.serverStart };

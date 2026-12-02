@@ -103,7 +103,8 @@ const scheduleApply = () => {
  */
 export const applyConfigPatch = (input: unknown): ConfigPatchResult => {
   const state = useAppStore.getState();
-  const applied = validateConfigPatch(input, state.appliedConfig as unknown as Record<string, unknown>);
+  // 設定画面で起動中に変えられない項目は、ここでも断る
+  const applied = validateConfigPatch(input, state.appliedConfig as unknown as Record<string, unknown>, state.isServerRunning || state.isServerStarting);
   if (!applied.ok || applied.changed.length === 0) return applied;
   const edited = validateConfigPatch(input, state.config as unknown as Record<string, unknown>);
   const stored = loadConfigFromStorage();
