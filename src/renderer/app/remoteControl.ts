@@ -120,7 +120,7 @@ export const applyConfigPatch = (input: unknown): ConfigPatchResult => {
   return applied;
 };
 
-/** main からの問い合わせに答える */
+/** main からの問い合わせに答える (時間のかかるものは Promise を返す) */
 const handleRequest = (request: RendererRequestMessage): unknown => {
   switch (request.method) {
     case 'config.get': {
@@ -129,6 +129,9 @@ const handleRequest = (request: RendererRequestMessage): unknown => {
     }
     case 'config.patch':
       return applyConfigPatch(request.payload);
+    case 'server.start':
+      log.info('[request] server.start');
+      return startServer();
     default:
       throw new Error(`unknown request: ${String(request.method)}`);
   }
@@ -164,10 +167,10 @@ const executeCommand = (command: RendererRemoteCommand) => {
 /** リモート操作の受け付けと状態の送信を始める。アプリ起動時に一度だけ呼ぶ */
 export const initRemoteControl = () => {
   ipcRenderer.on(electronEvent.REMOTE_COMMAND, (_event: unknown, command: RendererRemoteCommand) => executeCommand(command));
-  ipcRenderer.on(electronEvent.REMOTE_REQUEST, (_event: unknown, request: RendererRequestMessage) => {
+  ipcRenderer.on(electronEvent.REMOTE_REQUEST, async (_event: unknown, request: RendererRequestMessage) => {
     let response: RendererResponseMessage;
     try {
-      response = { id: request.id, result: handleRequest(request) };
+      response = { id: request.id, result: await handleRequest(request) };
     } catch (e) {
       log.error(e);
       response = { id: request.id, error: e instanceof Error ? e.message : String(e) };

@@ -62,7 +62,7 @@ export const configSchema = {
     description: '外部入力 (REST API・WebSocket・MCP の post_comment) でコメントを受け付ける設定',
     properties: {
       enabled: { type: 'boolean', description: '外部入力のコメントを受け付ける' },
-      iconDir: { type: 'string', description: '外部入力のコメントのアイコン画像のフォルダ', applies: 'serverStart' },
+      iconDir: { type: 'string', description: '外部入力のコメントのアイコン画像のフォルダ' },
     },
   },
 
@@ -117,7 +117,11 @@ export const configSchema = {
       },
     },
   },
-  chatWindowCss: { type: 'string', description: 'チャットウィンドウに加える CSS (チャットウィンドウの見た目を変える)' },
+  chatWindowCss: {
+    type: 'string',
+    description:
+      'チャットウィンドウに加える CSS (チャットウィンドウの見た目を変える。配信画面には効かない)。主なセレクタ: body (全体の背景・既定の文字), .list-item (コメント1件), .res (本文), .name (名前), .resNumber (レス番), .date (時刻), .icon-block (アイコン), .url (URL), .img (サムネイル画像), .aares (AA), .ng-mark (NG マーク)。背景は body の background-color で変える。半透明にして後ろを透かすには、set_chat_window_mode で frameless (枠なし・背景透過) も true にする',
+  },
 
   // --- 着信音
   sePath: { type: 'string', description: '着信音 (.wav) を置いたフォルダのパス (中の .wav からランダムに鳴らす)' },
@@ -134,12 +138,12 @@ export const configSchema = {
   typeYomiko: {
     type: 'string',
     enum: YOMIKO_TYPES,
-    description: '読み上げに使う読み子。none: 読み上げない, tamiyasu: 民安★Talk, bouyomi: 棒読みちゃん, voicevox: VOICEVOX',
-    applies: 'serverStart',
+    description:
+      '読み上げに使う読み子。none: 読み上げない, tamiyasu: 民安★Talk, bouyomi: 棒読みちゃん, voicevox: VOICEVOX (VOICEVOX につながったかは get_status の voicevox で分かる)',
   },
-  typeYomikoStt: { type: 'string', enum: YOMIKO_TYPES, description: '音声認識のコメントの読み子 (値は typeYomiko と同じ)', applies: 'serverStart' },
+  typeYomikoStt: { type: 'string', enum: YOMIKO_TYPES, description: '音声認識のコメントの読み子 (値は typeYomiko と同じ)' },
   tamiyasuPath: { type: 'string', description: '民安★Talk の実行ファイルのパス' },
-  bouyomiPort: { ...PORT, description: '棒読みちゃんの待ち受けポート', applies: 'serverStart' },
+  bouyomiPort: { ...PORT, description: '棒読みちゃんの待ち受けポート' },
   bouyomiVolume: { type: 'number', min: -1, max: 100, description: '読み上げの音量 (0〜100。-1 は棒読みちゃん側の設定に従う)。棒読みちゃん・VOICEVOX に効く' },
   voicevox: {
     type: 'object',
@@ -147,7 +151,11 @@ export const configSchema = {
     properties: {
       path: { type: 'string', description: 'VOICEVOX CORE のフォルダのパス' },
       engineUrl: { type: 'string', description: 'VOICEVOX エンジンの URL。空なら http://127.0.0.1:50021 (CORE を読めない時に使う)' },
-      speakerAndStyle: { type: 'string', description: '話者とスタイル (例: "ずんだもん\\\\ノーマル"。名前を \\ で区切る)' },
+      speakerAndStyle: {
+        type: 'string',
+        description:
+          '話者とスタイル。話者名とスタイル名を、半角の \\ 1 つで区切る (例: ずんだもん\\ノーマル)。選べる値は get_voicevox_speakers で分かる。一覧に無い名前にすると、先頭の話者・スタイルで読み上げる',
+      },
     },
   },
   yomikoReplaceNewline: { type: 'boolean', description: '読み子に渡す時に改行を置き換える' },
@@ -230,9 +238,8 @@ export const configSchema = {
   translate: {
     type: 'object',
     description: 'レスの翻訳 (実験的)',
-    applies: 'serverStart',
     properties: {
-      enable: { type: 'boolean', description: '翻訳を使う' },
+      enable: { type: 'boolean', description: '翻訳を使う', applies: 'serverStart' },
       targetLang: { type: 'string', enum: ['ja', 'en'], description: '翻訳先の言語' },
     },
   },
@@ -240,6 +247,13 @@ export const configSchema = {
 
 /** 設定の項目名 */
 export type ConfigKey = keyof typeof configSchema;
+
+/**
+ * 一覧にある項目だけを取り出す。
+ * 保存された設定には、今は使っていない昔の項目 (API キーを含む azureStt など) が残っていることがあるので、
+ * エージェントに見せる時やログに書く時はこれを通す
+ */
+export const pickKnownConfig = (config: object): Record<string, unknown> => Object.fromEntries(Object.entries(config).filter(([key]) => Object.hasOwn(configSchema, key)));
 
 /** 確かめの結果 */
 export type ConfigPatchResult =

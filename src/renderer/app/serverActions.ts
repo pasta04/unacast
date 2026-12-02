@@ -1,3 +1,4 @@
+import type { StartServerResult } from '../../main/const';
 import { useAppStore } from './store';
 import { invokeStartServer, invokeStopServer, sendChatWindowCss } from './ipc';
 
@@ -8,11 +9,11 @@ export const canStartServer = () => {
 };
 
 /**
- * サーバーを起動する (「サーバー起動」ボタンと Stream Deck から呼ぶ)。起動できない状態なら何もしない。
- * 待ち受けに失敗した時は理由をダイアログで知らせる
+ * サーバーを起動する (「サーバー起動」ボタン・Stream Deck・MCP サーバーから呼ぶ)。起動できない状態なら何もしない。
+ * 待ち受けに失敗した時は理由をダイアログで知らせ、戻り値でも返す
  */
-export const startServer = async () => {
-  if (!canStartServer()) return false;
+export const startServer = async (): Promise<StartServerResult> => {
+  if (!canStartServer()) return { ok: false, message: '今はサーバーを起動できません (設定画面の準備中か、起動の途中か、すでに起動しています)' };
   const { persist, markApplied, setServerRunning, setServerStarting, openAlert } = useAppStore.getState();
   persist();
   setServerStarting(true);
@@ -21,15 +22,16 @@ export const startServer = async () => {
     if (!result.ok) {
       // 待ち受けに失敗した。main 側は起動していない状態に戻っている
       openAlert(result.message);
-      return false;
+      return result;
     }
     sendChatWindowCss(useAppStore.getState().config.chatWindowCss);
     markApplied();
     setServerRunning(true);
-    return true;
+    return { ok: true };
   } catch (e) {
-    openAlert(`サーバーを起動できませんでした。${e instanceof Error ? e.message : String(e)}`);
-    return false;
+    const message = `サーバーを起動できませんでした。${e instanceof Error ? e.message : String(e)}`;
+    openAlert(message);
+    return { ok: false, message };
   } finally {
     setServerStarting(false);
   }

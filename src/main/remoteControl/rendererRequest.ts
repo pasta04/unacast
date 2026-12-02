@@ -4,7 +4,7 @@
  * 設定の本体は設定画面が持っているので、設定の取得・変更 (MCP サーバー・Stream Deck から) は設定画面に頼む。
  */
 import { ipcMain } from 'electron';
-import { electronEvent } from '../const';
+import { electronEvent, type StartServerResult } from '../const';
 import type { ConfigPatchResult } from './configSchema';
 
 /** 問い合わせの種類と、その答え */
@@ -13,6 +13,8 @@ export type RendererRequests = {
   'config.get': { payload: undefined; result: { config: Record<string, unknown>; dirty: boolean } };
   /** 設定を変える (変えた項目だけを保存・反映する) */
   'config.patch': { payload: unknown; result: ConfigPatchResult };
+  /** サーバーを起動し、起動し終えるか失敗するまで待つ */
+  'server.start': { payload: undefined; result: StartServerResult };
 };
 
 export type RendererRequestMessage = { id: number; method: keyof RendererRequests; payload: unknown };
@@ -38,7 +40,11 @@ const register = () => {
 };
 
 /** 設定画面に問い合わせる。設定画面が開いていない・答えない時は失敗する */
-export const requestRenderer = <M extends keyof RendererRequests>(method: M, payload: RendererRequests[M]['payload']): Promise<RendererRequests[M]['result']> => {
+export const requestRenderer = <M extends keyof RendererRequests>(
+  method: M,
+  payload: RendererRequests[M]['payload'],
+  timeoutMs = TIMEOUT_MS,
+): Promise<RendererRequests[M]['result']> => {
   register();
   const win = globalThis.electron?.mainWindow;
   if (!win || win.isDestroyed()) return Promise.reject(new Error('設定画面が開いていません'));
@@ -47,7 +53,7 @@ export const requestRenderer = <M extends keyof RendererRequests>(method: M, pay
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error('設定画面から応答がありません'));
-    }, TIMEOUT_MS);
+    }, timeoutMs);
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
     win.webContents.send(electronEvent.REMOTE_REQUEST, { id, method, payload } satisfies RendererRequestMessage);
   });

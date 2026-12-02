@@ -18,9 +18,10 @@ import * as z from 'zod';
 import { electronEvent } from '../const';
 import { buildRemoteState, executeRemoteCommand } from '../remoteControl';
 import { getRemoteCommentHistory } from '../remoteControl/comments';
-import { describeConfig } from '../remoteControl/configSchema';
+import { describeConfig, pickKnownConfig } from '../remoteControl/configSchema';
 import { requestRenderer } from '../remoteControl/rendererRequest';
 import { postExternalComment } from '../externalApi/routes';
+import { getVoiceVoxSpeakers, getVoiceVoxState } from '../startServer';
 import { filterLog, formatEntry, LOG_LEVELS, oldLogPath, parseLog, readLogFile } from './logs';
 const log = electronlog.scope('mcpServer');
 
@@ -49,8 +50,10 @@ export type McpStatus = McpSettings & {
 const LOG_LIMIT_MAX = 1000;
 const LOG_CHARS_MAX = 100_000;
 
-/** サーバーの起動・停止を待つ最長の時間 */
+/** サーバーの停止を待つ最長の時間 */
 const SERVER_WAIT_MS = 15000;
+/** サーバーの起動の結果を待つ最長の時間 (VOICEVOX や音声認識の読み込みで長くかかることがある) */
+const SERVER_START_WAIT_MS = 45000;
 
 const SERVER_INSTRUCTIONS = [
   'unacast は、掲示板・YouTube・Twitch・ニコ生・ツイキャスなどのコメントを集めて、配信画面 (OBS のブラウザソースなど) とチャットウィンドウに表示し、読み上げるアプリです。',
@@ -97,10 +100,10 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
     {
       title: '状態の取得',
       description:
-        'unacast の今の状態を返します。サーバー (配信画面の待ち受け) が起動中か、取得先ごとの接続状態 (ok/error/idle) と配信画面に表示するか、読み上げ中か、音量、チャットウィンドウの表示モード、掲示板のスレ状況 (タイトル・レス数・上限) など。',
+        'unacast の今の状態を返します。サーバー (配信画面の待ち受け) が起動中か、取得先ごとの接続状態 (ok/error/idle) と配信画面に表示するか、読み上げ中か、音量、チャットウィンドウの表示モード、掲示板のスレ状況 (タイトル・レス数・上限)、VOICEVOX の接続状態など。voicevox.connected は VOICEVOX につながっているか (読み子に VOICEVOX を使っていない間は、まだつないでおらず false のことがある)。',
       annotations: { readOnlyHint: true },
     },
-    async () => json(buildRemoteState()),
+    async () => json({ ...buildRemoteState(), voicevox: getVoiceVoxState() }),
   );
 
   server.registerTool(
@@ -139,7 +142,7 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
       try {
         const { config, dirty } = await requestRenderer('config.get', undefined);
         return json({
-          config,
+          config: pickKnownConfig(config),
           // 設定画面に「適用」していない編集が残っていても、ここで返すのは適用済みの値
           unappliedEditsInSettingsScreen: dirty,
           ...(include_descriptions === false ? {} : { fields: describeConfig() }),
@@ -151,11 +154,31 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
   );
 
   server.registerTool(
+    'get_voicevox_speakers',
+    {
+      title: 'VOICEVOX の話者の一覧',
+      description:
+        'VOICEVOX で選べる話者とスタイルの一覧を返します。設定の voicevox.speakerAndStyle には、話者名とスタイル名を半角の \\ 1 つで区切って渡します。VOICEVOX につながっていなければ、つなぎ直してから返します (VOICEVOX のアプリを後から起動した時も、これでつながります)。',
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      try {
+        const { config } = await requestRenderer('config.get', undefined);
+        const speakers = await getVoiceVoxSpeakers(config as unknown as (typeof globalThis)['config']);
+        if (speakers.length === 0) return fail('VOICEVOX につながりません。VOICEVOX のアプリを起動するか、設定の voicevox.path・voicevox.engineUrl を確かめてください');
+        return json({ ...getVoiceVoxState(), speakers });
+      } catch (e) {
+        return fail(`話者の一覧を取得できませんでした: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+  );
+
+  server.registerTool(
     'get_logs',
     {
       title: 'ログの取得',
       description:
-        'unacast のログ (main.log) を新しい方から返します (返す順は古い順)。エラーの調査に使ってください。level で重さ (error > warn > info > verbose > debug)、scope で部品の名前 (例: Youtube-chat, startServer, remoteControl)、contains で本文の文字、since_minutes で直近何分かを絞り込めます。ログファイルの場所も返すので、ファイルを読めるなら直接読むこともできます。ログには設定の値 (取得先の ID・フォルダのパスなど) や受信したコメントも含まれます。',
+        'unacast のログ (main.log) を新しい方から返します (返す順は古い順)。エラーの調査に使ってください。level で重さ (error > warn > info > verbose > debug)、scope で部品の名前 (例: Youtube-chat, startServer, remoteControl)、contains で本文の文字、since_minutes で直近何分かを絞り込めます。長い 1 件は途中で切ります。ログファイルの場所も返すので、ファイルを読めるなら直接読むこともできます。ログには設定の値 (取得先の ID・フォルダのパスなど) や受信したコメントも含まれます。',
       inputSchema: {
         level: z.enum(LOG_LEVELS).optional().describe('この重さ以上だけ (例: warn なら warn と error)'),
         scope: z.string().optional().describe('部品の名前に含まれる文字'),
@@ -240,9 +263,12 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
       const state = buildRemoteState();
       if (state.server.running) return json({ running: true, message: '既に起動しています' });
       if (!state.server.canStart) return fail('今はサーバーを起動できません (設定画面の準備中か、起動の途中です)');
-      await executeRemoteCommand({ command: 'server.start' });
-      const ok = await waitForState(() => buildRemoteState().server.running);
-      return ok ? json({ running: true }) : fail('サーバーが起動しませんでした。ポートが使われているなど、設定画面に理由が出ていないか確かめてください');
+      try {
+        const result = await requestRenderer('server.start', undefined, SERVER_START_WAIT_MS);
+        return result.ok ? json({ running: true }) : fail(result.message);
+      } catch (e) {
+        return fail(`サーバーを起動できたか分かりません (get_status で確かめてください): ${e instanceof Error ? e.message : String(e)}`);
+      }
     },
   );
 
