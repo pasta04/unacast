@@ -315,9 +315,10 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
     req.connection.end();
   });
 
-  // サーバー設定のIF
+  // サーバー設定のIF。LAN の他の PC からも読めるので、配信画面 (public/js/readThread.js) が使う項目だけを返す
   app.get('/config', (_req: Request, res: Response) => {
-    res.send(JSON.stringify(globalThis.config));
+    const { dispSort, wordBreak, dispType, initMessage } = globalThis.config;
+    res.send(JSON.stringify({ dispSort, wordBreak, dispType, initMessage }));
   });
 
   // 静的コンテンツはpublicディレクトリの中身を使用するという宣言
