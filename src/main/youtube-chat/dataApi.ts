@@ -38,16 +38,27 @@ export const uploadsPlaylistId = (channelId: string) => (/^UC[\w-]{22}$/.test(ch
 
 type VideoLiveDetails = {
   id?: string;
-  liveStreamingDetails?: { actualStartTime?: string; actualEndTime?: string; activeLiveChatId?: string };
+  liveStreamingDetails?: { scheduledStartTime?: string; actualStartTime?: string; actualEndTime?: string; activeLiveChatId?: string };
 };
 
-/** videos.list の応答から、配信中でチャットのある動画を選ぶ (複数あれば最後に始まったもの) */
-export const pickLiveVideo = (items: VideoLiveDetails[] | undefined): { videoId: string; liveChatId: string } | undefined => {
-  const live = (items ?? [])
-    .filter((v) => v.id && v.liveStreamingDetails?.activeLiveChatId && !v.liveStreamingDetails.actualEndTime)
-    .sort((a, b) => (b.liveStreamingDetails?.actualStartTime ?? '').localeCompare(a.liveStreamingDetails?.actualStartTime ?? ''));
-  const v = live[0];
-  return v ? { videoId: v.id!, liveChatId: v.liveStreamingDetails!.activeLiveChatId! } : undefined;
+export type LiveVideo = { videoId: string; liveChatId: string; /** 配信が始まっているか (false なら開始前の待機所) */ started: boolean };
+
+/**
+ * videos.list の応答から、コメントを取る動画を選ぶ。
+ * 配信中のもの (複数あれば最後に始まったもの) を優先し、無ければ、開始予定が今に一番近い待機所を選ぶ
+ * (遠い先の日付で作ってあるフリーチャット用の枠より、次の配信の枠を選ぶため)
+ */
+export const pickLiveVideo = (items: VideoLiveDetails[] | undefined, now = Date.now()): LiveVideo | undefined => {
+  const open = (items ?? []).filter((v) => v.id && v.liveStreamingDetails?.activeLiveChatId && !v.liveStreamingDetails.actualEndTime);
+  const startedAt = (v: VideoLiveDetails) => v.liveStreamingDetails?.actualStartTime ?? '';
+  const untilScheduled = (v: VideoLiveDetails) => {
+    const scheduled = Date.parse(v.liveStreamingDetails?.scheduledStartTime ?? '');
+    return Number.isNaN(scheduled) ? Number.MAX_VALUE : Math.abs(scheduled - now);
+  };
+  const started = open.filter(startedAt).sort((a, b) => startedAt(b).localeCompare(startedAt(a)));
+  const waiting = open.filter((v) => !startedAt(v)).sort((a, b) => untilScheduled(a) - untilScheduled(b));
+  const v = started[0] ?? waiting[0];
+  return v ? { videoId: v.id!, liveChatId: v.liveStreamingDetails!.activeLiveChatId!, started: !!startedAt(v) } : undefined;
 };
 
 /** liveChatMessages.list の応答の 1 件 (使う項目だけ) */

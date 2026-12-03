@@ -3,7 +3,7 @@ import { Box, Button, FormControlLabel, Radio, RadioGroup, Slider, TextField, Ty
 import { useAppStore } from '../store';
 import { sendOpenThreadBrowser } from '../ipc';
 import { normalizeThreadUrl } from '../../../main/util';
-import { SectionPanel, LabeledInput, Caption, SourceFilterToggle, StatusDot, getStatusColor } from './common';
+import { SectionPanel, LabeledInput, Caption, SourceFilterToggle, StatusDot, getStatusColor, HelpPopover } from './common';
 import { YoutubeCookie } from './YoutubeCookie';
 import { YoutubeApiKey } from './YoutubeApiKey';
 import { estimateHoursPerDay } from '../../../main/youtube-chat/dataApi';
@@ -93,12 +93,15 @@ export const Sources: React.FC = () => {
             <FormControlLabel value="page" control={<Radio size="small" disabled={isServerRunning} />} label={<Typography variant="body2">配信ページ</Typography>} />
             <FormControlLabel value="api" control={<Radio size="small" disabled={isServerRunning} />} label={<Typography variant="body2">YouTube Data API</Typography>} />
           </RadioGroup>
+          <HelpPopover>
+            <Box>配信ページ: YouTube の配信ページから取得します。設定は要りませんが、ボット確認を求められることがあります。</Box>
+            <Box sx={{ mt: 1 }}>YouTube Data API: 自分で作った API キー (鍵のボタンから登録) で、公式の API から取得します。ボット確認は起きません。</Box>
+          </HelpPopover>
         </Box>
         {config.youtubeFetchMethod === 'api' && (
           <Box sx={{ mb: 0.5 }}>
             <Caption>
-              自分で作った API キー (鍵のボタンから登録) で、公式の API から取得します。ボット確認は起きません。取得間隔 <strong>{config.youtubeApiInterval}</strong> 秒 (1
-              日の既定の割り当てで約 {estimateHoursPerDay(config.youtubeApiInterval).toFixed(1)} 時間取得できます)
+              取得間隔 <strong>{config.youtubeApiInterval}</strong> 秒 (1 日の既定の割り当てで約 {estimateHoursPerDay(config.youtubeApiInterval).toFixed(1)} 時間取得できます)
             </Caption>
             <Slider
               min={5}
