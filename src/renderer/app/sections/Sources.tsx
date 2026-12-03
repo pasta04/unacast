@@ -125,7 +125,8 @@ export const Sources: React.FC = () => {
           <TextField size="small" value={config.youtubeId} onChange={(e) => setConfig('youtubeId', e.target.value)} disabled={isServerRunning} />
         </LabeledInput>
         <SourceFilterToggle source="youtube" axis="broadcast" />
-        <Box sx={{ mt: 0.5 }}>
+        {/* status が長くて折り返した時に、次の行の liveId とくっつかないよう、行の間を空ける */}
+        <Box sx={{ mt: 0.5, display: 'flex', flexWrap: 'wrap', rowGap: 1 }}>
           <StatusLine label="status" value={status.youtube} configured={!!(config.youtubeLiveId || config.youtubeId)} />
           <StatusLine label="liveId" value={status.youtubeLiveId} />
         </Box>

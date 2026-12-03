@@ -139,12 +139,13 @@ export class ApiLiveChat extends EventEmitter<YoutubeChatEvents> {
         if (this.isStop) return;
         const err = e instanceof ApiError ? e : new ApiError(e instanceof Error ? e.message : String(e));
         log.warn(`${err.reason ?? ''} ${err.message}`);
-        this.emit('error', new Error(err.message));
         if (isFatalKeyError(err.reason) || err.reason === 'badChannelId') {
-          // API キー・チャンネル ID が使えない。再試行しても直らないので止める
+          // API キー・チャンネル ID が使えない。再試行しても直らないので止める。直してもサーバーを起動し直すまで再開しないので、それも伝える
           this.isStop = true;
+          this.emit('error', new Error(`${err.message}。直したら、サーバーを起動し直してください`));
           return;
         }
+        this.emit('error', new Error(err.message));
         if (err.reason === 'quotaExceeded' || err.reason === 'dailyLimitExceeded') {
           await this.sleep(QUOTA_RETRY_MS);
         } else if (err.reason === 'liveChatEnded' || err.reason === 'liveChatNotFound' || err.reason === 'liveChatDisabled' || err.reason === 'forbidden') {
