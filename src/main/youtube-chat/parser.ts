@@ -8,7 +8,7 @@ export interface ImageItem {
   height: number;
 }
 
-type MessageItem = { text: string } | ImageItem;
+export type MessageItem = { text: string } | ImageItem;
 
 export interface CommentItem {
   id: string;

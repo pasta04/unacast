@@ -4,8 +4,9 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import log from 'electron-log';
 import { ChatClient } from 'dank-twitch-irc';
-import { LiveChat } from './youtube-chat';
+import { ApiLiveChat, LiveChat } from './youtube-chat';
 import { youtubeSessionRequest } from './youtube-chat/youtubeAuth';
+import { getYoutubeApiKey } from './youtube-chat/youtubeApiKey';
 import { ipcMain } from 'electron';
 import expressWs from 'express-ws';
 import { readWavFiles, sleep, escapeHtml, unescapeHtml, decodeNumericCharRefs, removeEmoji, judgeAaMessage, isNihongo, convertUrltoImgTagSrc, normalizeThreadUrl } from './util';
@@ -808,8 +809,27 @@ const startYoutubeChat = async () => {
   try {
     log.info('[Youtube Chat] connect started');
     const target = globalThis.config.youtubeLiveId ? { liveId: globalThis.config.youtubeLiveId } : { channelId: globalThis.config.youtubeId };
-    // ログイン中 (Cookie を取り込み済み) なら、取り込んだ Cookie のセッションで YouTube に要求する
-    globalThis.electron.youtubeChat = new LiveChat({ ...target, request: youtubeSessionRequest });
+    if (globalThis.config.youtubeFetchMethod === 'api') {
+      // YouTube Data API (利用者が登録した API キー) で取得する
+      const apiKey = getYoutubeApiKey();
+      if (!apiKey) {
+        log.warn('[Youtube Chat] API キーが登録されていません');
+        globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, {
+          commentType: 'youtube',
+          category: 'status',
+          message: 'error! YouTube Data API の API キーが登録されていません。設定の Youtube の鍵のボタンから登録してください',
+        });
+        recordConnectionError('youtube');
+        return;
+      }
+      const intervalSec = Number(globalThis.config.youtubeApiInterval);
+      const intervalMs = (Number.isFinite(intervalSec) ? Math.min(Math.max(intervalSec, 5), 120) : 10) * 1000;
+      log.info(`[Youtube Chat] YouTube Data API で取得します (interval=${intervalMs / 1000}s)`);
+      globalThis.electron.youtubeChat = new ApiLiveChat({ ...target, apiKey }, intervalMs);
+    } else {
+      // ログイン中 (Cookie を取り込み済み) なら、取り込んだ Cookie のセッションで YouTube に要求する
+      globalThis.electron.youtubeChat = new LiveChat({ ...target, request: youtubeSessionRequest });
+    }
     globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, { commentType: 'youtube', category: 'status', message: 'wait live' });
 
     // 接続開始イベント

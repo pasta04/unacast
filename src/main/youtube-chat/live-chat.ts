@@ -20,7 +20,13 @@ const RETRY_MAX_MS = 60 * 1000;
  */
 export type YoutubeRequester = (req: { method: 'GET' | 'POST'; url: string; headers?: Record<string, string>; body?: string }) => Promise<string | undefined>;
 
-type EventMap = {
+/** ボット確認 (「ログインして bot ではないことを確認してください」など) を求められた時のエラー */
+const botCheckError = (reason: string) =>
+  new Error(
+    `YouTube にボット確認を求められています (${reason})。設定の Youtube のクッキーのボタンから、ブラウザで YouTube にログインした時の Cookie を取り込むか、取得方法を YouTube Data API に切り替えてください。このまま自動で再接続を続けます`,
+  );
+
+export type YoutubeChatEvents = {
   start: [message: string];
   end: [reason?: string];
   firstComment: [item: CommentItem];
@@ -33,7 +39,7 @@ type EventMap = {
 /**
  * YouTubeライブチャット取得イベント
  */
-export class LiveChat extends EventEmitter<EventMap> {
+export class LiveChat extends EventEmitter<YoutubeChatEvents> {
   private static readonly baseHeaders = {
     'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/75.0.3770.142 Safari/537.36',
     'Content-Type': 'application/json',
@@ -88,6 +94,16 @@ export class LiveChat extends EventEmitter<EventMap> {
       const url = `https://www.youtube.com/channel/${this.channelId}/live`;
       try {
         const liveRes = { data: await this.getText(url, LiveChat.baseHeaders) };
+
+        // ボット確認を求められていると、配信中でも確認画面が返り、配信が見つからないように見える。
+        // 「配信が見つからない」と区別できるよう、確認を求められていることを伝える
+        const loginRequiredReason = parseWatchPage(liveRes.data).loginRequiredReason;
+        if (loginRequiredReason) {
+          this.emit('error', botCheckError(loginRequiredReason));
+          await this.waitBeforeRetry();
+          this.fetchLiveId();
+          return;
+        }
 
         // ライブが始まってなくて、チャンネルのトップに飛ばされているケース
         if (!liveRes.data.match(/liveChatHeaderRenderer/)) {
@@ -172,11 +188,7 @@ export class LiveChat extends EventEmitter<EventMap> {
 
     // ボット確認 (「ログインして bot ではないことを確認してください」) などでログインを求められると、
     // 配信ページの代わりに確認画面が返り、コメント取得に必要な情報が入っていない
-    if (page.loginRequiredReason) {
-      throw new Error(
-        `YouTube にボット確認を求められています (${page.loginRequiredReason})。設定の Youtube のクッキーのボタンから、ブラウザで YouTube にログインした時の Cookie を取り込んでください。このまま自動で再接続を続けます`,
-      );
-    }
+    if (page.loginRequiredReason) throw botCheckError(page.loginRequiredReason);
     // 配信中か確認。配信中でなければエラーとみなす
     if (page.isLiveNow === false) throw new Error(`liveId = ${this.liveId} is not Live Now`);
 
@@ -272,7 +284,7 @@ export class LiveChat extends EventEmitter<EventMap> {
   public on(event: 'start', listener: (liveId: string) => void): this;
   public on(event: 'end', listener: (reason?: string) => void): this;
   public on(event: 'error', listener: (err: Error) => void): this;
-  public on(event: keyof EventMap, listener: (...args: any[]) => void): this {
+  public on(event: keyof YoutubeChatEvents, listener: (...args: any[]) => void): this {
     return super.on(event, listener);
   }
 }

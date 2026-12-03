@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { ChatClient } from 'dank-twitch-irc';
-import { LiveChat } from '../main/youtube-chat';
+import type { YoutubeChatClient } from '../main/youtube-chat';
 import NiconamaComment from '../main/niconama';
 import TwicasComment from '../main/twicas';
 import JpnknFast from '../main/jpnkn';
@@ -21,7 +21,7 @@ declare global {
     /** Twitchチャットインスタンス */
     let twitchChat: ChatClient;
     /** Youtubeチャットインスタンス */
-    let youtubeChat: LiveChat;
+    let youtubeChat: YoutubeChatClient;
     /** jpnknFast */
     let jpnknFast: JpnknFast;
     /** ニコ生チャットインスタンス */
@@ -60,6 +60,14 @@ declare global {
     let youtubeId: string;
     /** Youtube LiveID */
     let youtubeLiveId: string;
+    /**
+     * Youtube のコメントの取得方法。
+     * page: 配信ページから取得する (従来の方法。ボット確認を求められることがある)
+     * api: YouTube Data API (利用者が登録した API キー) で取得する
+     */
+    let youtubeFetchMethod: 'page' | 'api';
+    /** YouTube Data API でコメントを取得する間隔 (秒)。API の割り当てを使う量が変わる */
+    let youtubeApiInterval: number;
     /** Twitch ユーザID */
     let twitchId: string;
     /** ニコニココミュニティID */

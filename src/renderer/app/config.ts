@@ -11,6 +11,8 @@ export const defaultConfig: AppConfig = {
   dispNumber: NaN,
   youtubeId: '',
   youtubeLiveId: '',
+  youtubeFetchMethod: 'page',
+  youtubeApiInterval: 10,
   twitchId: '',
   niconicoId: '',
   twitcastingId: '',

@@ -46,6 +46,20 @@ export const configSchema = {
   jpnknFastBoardId: { type: 'string', description: 'jpnkn Fast インターフェースの板 ID。空なら使わない', applies: 'serverStopped' },
   youtubeId: { type: 'string', description: 'YouTube のチャンネル ID (UC で始まる)。配信中のライブを探してコメントを取得する。空なら使わない', applies: 'serverStopped' },
   youtubeLiveId: { type: 'string', description: 'YouTube の配信 (動画) ID。チャンネル ID より優先する。空なら使わない', applies: 'serverStopped' },
+  youtubeFetchMethod: {
+    type: 'string',
+    enum: ['page', 'api'],
+    description:
+      'YouTube のコメントの取得方法。page: 配信ページから取得する (既定。ボット確認を求められることがある)。api: YouTube Data API で取得する (ボット確認は起きない。利用者が設定画面で API キーを登録している必要がある。API キーは MCP からは見えず、変えられない)',
+    applies: 'serverStopped',
+  },
+  youtubeApiInterval: {
+    type: 'number',
+    min: 5,
+    max: 120,
+    description: 'YouTube Data API でコメントを取得する間隔 (秒)。1 回 5 ユニットを使い、既定の割り当て (1 日 10,000) で取り続けられる時間は 10 秒で約 5.5 時間、20 秒で約 11 時間',
+    applies: 'serverStopped',
+  },
   twitchId: { type: 'string', description: 'Twitch のユーザー ID (チャンネル名)。空なら使わない', applies: 'serverStopped' },
   niconicoId: { type: 'string', description: 'ニコニコ生放送のユーザー ID・コミュニティ ID など。空なら使わない', applies: 'serverStopped' },
   twitcastingId: { type: 'string', description: 'ツイキャスのユーザー ID。空なら使わない', applies: 'serverStopped' },
