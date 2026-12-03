@@ -1,10 +1,12 @@
 import * as React from 'react';
-import { Box, Button, TextField, Typography } from '@mui/material';
+import { Box, Button, FormControlLabel, Radio, RadioGroup, Slider, TextField, Typography } from '@mui/material';
 import { useAppStore } from '../store';
 import { sendOpenThreadBrowser } from '../ipc';
 import { normalizeThreadUrl } from '../../../main/util';
 import { SectionPanel, LabeledInput, Caption, SourceFilterToggle, StatusDot, getStatusColor } from './common';
 import { YoutubeCookie } from './YoutubeCookie';
+import { YoutubeApiKey } from './YoutubeApiKey';
+import { estimateHoursPerDay } from '../../../main/youtube-chat/dataApi';
 
 /**
  * 取得元の status を 1 行で表示する。
@@ -12,7 +14,7 @@ import { YoutubeCookie } from './YoutubeCookie';
  * liveId のような状態ではない値を表示する用途には省略する。
  */
 const StatusLine: React.FC<{ label: string; value: string; configured?: boolean }> = ({ label, value, configured }) => (
-  <Typography variant="caption" color="text.secondary" sx={{ mr: 2, mt: '-4px', display: 'inline-block', lineHeight: 1, verticalAlign: 'top' }}>
+  <Typography variant="caption" color="text.secondary" sx={{ mr: 2, mt: '-4px', display: 'inline-block', lineHeight: 1.3, verticalAlign: 'top' }}>
     {configured !== undefined && <StatusDot color={getStatusColor(value, configured)} />}
     {label}: {value}
   </Typography>
@@ -83,7 +85,33 @@ export const Sources: React.FC = () => {
             Youtube
           </Typography>
           <YoutubeCookie />
+          <YoutubeApiKey />
         </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="caption">取得方法</Typography>
+          <RadioGroup row value={config.youtubeFetchMethod} onChange={(_, v) => setConfig('youtubeFetchMethod', v === 'api' ? 'api' : 'page')}>
+            <FormControlLabel value="page" control={<Radio size="small" disabled={isServerRunning} />} label={<Typography variant="body2">配信ページ</Typography>} />
+            <FormControlLabel value="api" control={<Radio size="small" disabled={isServerRunning} />} label={<Typography variant="body2">YouTube Data API</Typography>} />
+          </RadioGroup>
+        </Box>
+        {config.youtubeFetchMethod === 'api' && (
+          <Box sx={{ mb: 0.5 }}>
+            <Caption>
+              自分で作った API キー (鍵のボタンから登録) で、公式の API から取得します。ボット確認は起きません。取得間隔 <strong>{config.youtubeApiInterval}</strong> 秒 (1
+              日の既定の割り当てで約 {estimateHoursPerDay(config.youtubeApiInterval).toFixed(1)} 時間取得できます)
+            </Caption>
+            <Slider
+              min={5}
+              max={60}
+              value={config.youtubeApiInterval}
+              onChange={(_, v) => setConfig('youtubeApiInterval', Number(v))}
+              disabled={isServerRunning}
+              valueLabelDisplay="auto"
+              size="small"
+              sx={{ maxWidth: 360 }}
+            />
+          </Box>
+        )}
         <Caption>両方入力した場合はLiveIDが優先されます</Caption>
         <Typography variant="caption">LiveID</Typography>
         <LabeledInput prefix="https://www.youtube.com/watch?v=">

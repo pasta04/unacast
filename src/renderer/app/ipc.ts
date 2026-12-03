@@ -6,6 +6,7 @@ import { useAppStore } from './store';
 import type { AppConfig } from './config';
 import type { ChatWindowMode } from '../../main/chatWindowMode';
 import type { YoutubeCookieImportResult, YoutubeLoginState, YoutubeLoginTestResult } from '../../main/youtube-chat/youtubeAuth';
+import type { YoutubeApiKeyState, YoutubeApiKeyTestResult } from '../../main/youtube-chat/youtubeApiKey';
 import type { RemoteControlSettings, RemoteControlStatus } from '../../main/remoteControl';
 import type { McpSettings, McpStatus } from '../../main/mcpServer';
 
@@ -273,6 +274,19 @@ export const invokeYoutubeTestLogin = (): Promise<YoutubeLoginTestResult> => ipc
 
 /** YouTube のログイン状態を取得する */
 export const invokeGetYoutubeLoginState = (): Promise<YoutubeLoginState> => ipcRenderer.invoke(electronEvent.GET_YOUTUBE_LOGIN_STATE);
+
+/** YouTube Data API の API キーの登録状態を取得する (キーそのものは返らない) */
+export const invokeGetYoutubeApiKeyState = (): Promise<YoutubeApiKeyState> => ipcRenderer.invoke(electronEvent.GET_YOUTUBE_API_KEY_STATE);
+
+/** YouTube Data API の API キーを登録する */
+export const invokeSetYoutubeApiKey = (key: string): Promise<{ ok: boolean; message?: string; state: YoutubeApiKeyState }> =>
+  ipcRenderer.invoke(electronEvent.SET_YOUTUBE_API_KEY, key);
+
+/** YouTube Data API の API キーを削除する */
+export const invokeClearYoutubeApiKey = (): Promise<YoutubeApiKeyState> => ipcRenderer.invoke(electronEvent.CLEAR_YOUTUBE_API_KEY);
+
+/** 登録した API キーで YouTube Data API を呼べるかを試す */
+export const invokeTestYoutubeApiKey = (): Promise<YoutubeApiKeyTestResult> => ipcRenderer.invoke(electronEvent.TEST_YOUTUBE_API_KEY);
 
 /** YouTube のログイン状態の変化を購読する。戻り値で購読を解除する */
 export const subscribeYoutubeLoginState = (listener: (state: YoutubeLoginState) => void) => {

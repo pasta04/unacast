@@ -14,6 +14,7 @@ import { registerChatWindowCssHandlers } from './chatWindowCss';
 import { registerSpeechControlHandlers } from './speechControl';
 import { applyMediaDeviceWorkarounds, registerMediaDeviceHandlers } from './mediaDevices';
 import { registerYoutubeAuthHandlers } from './youtube-chat/youtubeAuth';
+import { registerYoutubeApiKeyHandlers } from './youtube-chat/youtubeApiKey';
 import { initRemoteControl } from './remoteControl';
 import { initMcpServer } from './mcpServer';
 import { applyChatWindowRuntimeMode, chatWindowCreateOptions, loadChatWindowMode, registerChatWindowModeHandlers } from './chatWindowMode';
@@ -271,6 +272,7 @@ if (!app.requestSingleInstanceLock()) {
     registerSpeechControlHandlers();
     registerMediaDeviceHandlers();
     registerYoutubeAuthHandlers();
+    registerYoutubeApiKeyHandlers();
     registerChatWindowModeHandlers(recreateChatWindow);
     initRemoteControl();
     initMcpServer();

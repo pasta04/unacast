@@ -72,6 +72,11 @@ export const electronEvent = {
   YOUTUBE_TEST_LOGIN: 'youtube-test-login',
   GET_YOUTUBE_LOGIN_STATE: 'get-youtube-login-state',
   YOUTUBE_LOGIN_STATE_UPDATED: 'youtube-login-state-updated',
+  /** YouTube Data API の API キー (利用者ごと) の状態取得・登録・削除・確認 */
+  GET_YOUTUBE_API_KEY_STATE: 'get-youtube-api-key-state',
+  SET_YOUTUBE_API_KEY: 'set-youtube-api-key',
+  CLEAR_YOUTUBE_API_KEY: 'clear-youtube-api-key',
+  TEST_YOUTUBE_API_KEY: 'test-youtube-api-key',
   /** チャットウィンドウを作り直した時に、作り直す前のコメントを戻す main → renderer(チャット) */
   RESTORE_CHAT_COMMENTS: 'restore-chat-comments',
 
