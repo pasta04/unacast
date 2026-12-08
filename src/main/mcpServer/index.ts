@@ -344,7 +344,7 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
       inputSchema: {
         text: z.string().min(1).describe('本文'),
         name: z.string().optional().describe('名前 (既定 "external")'),
-        from: z.enum(['external', 'bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'stt']).optional().describe('取得先として扱う種類 (既定 external)'),
+        from: z.enum(['external', 'bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'x', 'stt']).optional().describe('取得先として扱う種類 (既定 external)'),
         imgUrl: z.string().optional().describe('アイコン画像の URL (省略すると外部入力のアイコン)'),
       },
     },

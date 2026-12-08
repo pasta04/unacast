@@ -43,6 +43,7 @@ const TEMPLATE_SOURCE_DEFS: { key: CommentSource; label: string; anonymous: bool
   { key: 'twitch', label: 'Twitch', anonymous: false },
   { key: 'niconico', label: 'ニコ生', anonymous: true },
   { key: 'twitcasting', label: 'ツイキャス', anonymous: false },
+  { key: 'x', label: 'X', anonymous: false },
   { key: 'stt', label: '音声認識', anonymous: false },
   { key: 'external', label: '外部API', anonymous: false },
 ];

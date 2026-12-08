@@ -6,6 +6,7 @@ import { useAppStore } from './store';
 import type { AppConfig } from './config';
 import type { ChatWindowMode } from '../../main/chatWindowMode';
 import type { YoutubeCookieImportResult, YoutubeLoginState, YoutubeLoginTestResult } from '../../main/youtube-chat/youtubeAuth';
+import type { XLoginState } from '../../main/xLive/xAuth';
 import type { YoutubeApiKeyState, YoutubeApiKeyTestResult } from '../../main/youtube-chat/youtubeApiKey';
 import type { RemoteControlSettings, RemoteControlStatus } from '../../main/remoteControl';
 import type { McpSettings, McpStatus } from '../../main/mcpServer';
@@ -15,7 +16,7 @@ const log = electronlog.scope('renderer-react');
 const ipcRenderer = electron.ipcRenderer;
 
 type UpdateStatusPayload = {
-  commentType: 'bbs' | 'jpnkn' | 'youtube' | 'twitch' | 'niconico' | 'twitcasting' | 'stt';
+  commentType: 'bbs' | 'jpnkn' | 'youtube' | 'twitch' | 'niconico' | 'twitcasting' | 'x' | 'stt';
   category: string;
   message: string;
 };
@@ -182,6 +183,9 @@ export const registerIpcSubscribers = () => {
       case 'twitcasting':
         if (args.category === 'status') setStatus('twitcasting', args.message);
         break;
+      case 'x':
+        if (args.category === 'status') setStatus('x', args.message);
+        break;
       case 'stt':
         switch (args.category) {
           case 'status':
@@ -294,6 +298,27 @@ export const subscribeYoutubeLoginState = (listener: (state: YoutubeLoginState) 
   ipcRenderer.on(electronEvent.YOUTUBE_LOGIN_STATE_UPDATED, handler);
   return () => {
     ipcRenderer.removeListener(electronEvent.YOUTUBE_LOGIN_STATE_UPDATED, handler);
+  };
+};
+
+/** X にログインするウィンドウを開く */
+export const invokeXOpenLogin = (): Promise<void> => ipcRenderer.invoke(electronEvent.X_OPEN_LOGIN);
+
+/** X からログアウトする (保存したログイン状態を消す) */
+export const invokeXLogout = (): Promise<void> => ipcRenderer.invoke(electronEvent.X_LOGOUT);
+
+/** X のログイン状態を取得する */
+export const invokeGetXLoginState = (): Promise<XLoginState> => ipcRenderer.invoke(electronEvent.GET_X_LOGIN_STATE);
+
+/** X のコメント取得に使っている配信ページを表示する */
+export const invokeXShowPage = (): Promise<void> => ipcRenderer.invoke(electronEvent.X_SHOW_PAGE);
+
+/** X のログイン状態の変化を購読する。戻り値で購読を解除する */
+export const subscribeXLoginState = (listener: (state: XLoginState) => void) => {
+  const handler = (_event: any, state: XLoginState) => listener(state);
+  ipcRenderer.on(electronEvent.X_LOGIN_STATE_UPDATED, handler);
+  return () => {
+    ipcRenderer.removeListener(electronEvent.X_LOGIN_STATE_UPDATED, handler);
   };
 };
 

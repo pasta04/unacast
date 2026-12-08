@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { AppConfig, defaultConfig, loadConfigFromStorage, saveConfigToStorage } from './config';
 
-export type ConnectionStatusKey = 'bbs' | 'bbsTitle' | 'jpnknFast' | 'youtube' | 'youtubeLiveId' | 'twitch' | 'niconico' | 'twitcasting' | 'stt' | 'sttModel' | 'voicevox';
+export type ConnectionStatusKey = 'bbs' | 'bbsTitle' | 'jpnknFast' | 'youtube' | 'youtubeLiveId' | 'twitch' | 'niconico' | 'twitcasting' | 'x' | 'stt' | 'sttModel' | 'voicevox';
 
 export type VoicevoxSpeakerOption = {
   /** "speaker\\style" 形式の value */
@@ -106,6 +106,7 @@ const initialStatus: Record<ConnectionStatusKey, string> = {
   twitch: 'none',
   niconico: 'none',
   twitcasting: 'none',
+  x: 'none',
   stt: 'none',
   sttModel: 'none',
   voicevox: 'none',

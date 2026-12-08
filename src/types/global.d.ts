@@ -3,6 +3,7 @@ import { ChatClient } from 'dank-twitch-irc';
 import type { YoutubeChatClient } from '../main/youtube-chat';
 import NiconamaComment from '../main/niconama';
 import TwicasComment from '../main/twicas';
+import XLiveComment from '../main/xLive';
 import JpnknFast from '../main/jpnkn';
 import CommentIcons from '../main/CommentIcons';
 import SherpaSpeechToText from '../main/sherpaStt';
@@ -28,6 +29,8 @@ declare global {
     let niconicoChat: NiconamaComment;
     /** ツイキャス */
     let twitcastingChat: TwicasComment;
+    /** X のライブ配信のコメント */
+    let xLiveChat: XLiveComment | null;
     /** Sherpa Speech To Text */
     let sherpaStt: SherpaSpeechToText;
     /** 掲示板の読み込み済みのレス番号 */
@@ -74,6 +77,8 @@ declare global {
     let niconicoId: string;
     /** ツイキャスユーザID */
     let twitcastingId: string;
+    /** X のライブ配信 (ユーザー名か配信ページの URL) */
+    let xLiveTarget: string;
 
     let sherpaStt: {
       /** 有効にするかどうか **/
@@ -309,6 +314,7 @@ declare global {
         twitch?: boolean;
         niconico?: boolean;
         twitcasting?: boolean;
+        x?: boolean;
         stt?: boolean;
         external?: boolean;
       };
