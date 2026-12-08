@@ -34,7 +34,7 @@ export type ConfigSchema =
   /** 配列。変える時は配列ごと置き換える */
   | (Common & { type: 'array'; items: ConfigSchema });
 
-const SOURCES = ['bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'stt', 'external'] as const;
+const SOURCES = ['bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'x', 'stt', 'external'] as const;
 const YOMIKO_TYPES = ['none', 'tamiyasu', 'bouyomi', 'voicevox'] as const;
 const PORT = { type: 'number', integer: true, min: 1, max: 65535 } as const;
 
@@ -63,6 +63,12 @@ export const configSchema = {
   twitchId: { type: 'string', description: 'Twitch のユーザー ID (チャンネル名)。空なら使わない', applies: 'serverStopped' },
   niconicoId: { type: 'string', description: 'ニコニコ生放送のユーザー ID・コミュニティ ID など。空なら使わない', applies: 'serverStopped' },
   twitcastingId: { type: 'string', description: 'ツイキャスのユーザー ID。空なら使わない', applies: 'serverStopped' },
+  xLiveTarget: {
+    type: 'string',
+    description:
+      'X のライブ配信。ユーザー名 (配信中の放送を開く) か配信ページの URL (https://x.com/i/broadcasts/...)。配信ページを開いてチャット欄を読み取る (試作)。空なら使わない',
+    applies: 'serverStopped',
+  },
   sherpaStt: {
     type: 'object',
     description: 'ローカル音声認識 (マイクの声をコメントとして出す)',
@@ -129,7 +135,7 @@ export const configSchema = {
         type: 'record',
         keys: SOURCES,
         value: { type: 'boolean', description: '配信画面に表示する (false で配信画面に出さない。チャットウィンドウには出る)' },
-        description: '取得先ごとに、配信画面に表示するか (bbs, jpnkn, youtube, twitch, niconico, twitcasting, stt, external)',
+        description: '取得先ごとに、配信画面に表示するか (bbs, jpnkn, youtube, twitch, niconico, twitcasting, x, stt, external)',
       },
     },
   },

@@ -6,6 +6,7 @@ import { normalizeThreadUrl } from '../../../main/util';
 import { SectionPanel, LabeledInput, Caption, SourceFilterToggle, StatusDot, getStatusColor, HelpPopover } from './common';
 import { YoutubeCookie } from './YoutubeCookie';
 import { YoutubeApiKey } from './YoutubeApiKey';
+import { XLiveLogin } from './XLiveLogin';
 import { estimateHoursPerDay } from '../../../main/youtube-chat/dataApi';
 
 /**
@@ -172,6 +173,25 @@ export const Sources: React.FC = () => {
         </LabeledInput>
         <SourceFilterToggle source="twitcasting" axis="broadcast" />
         <StatusLine label="status" value={status.twitcasting} configured={!!config.twitcastingId} />
+      </Box>
+
+      {/* X */}
+      <Box sx={{ mb: 1 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+          X ライブ配信 (試作)
+        </Typography>
+        <Caption>ユーザー名 (配信中の放送を開く) か、配信ページの URL (https://x.com/i/broadcasts/...) を入れます。配信ページを裏で開いてチャット欄を読み取ります。</Caption>
+        <TextField
+          fullWidth
+          size="small"
+          value={config.xLiveTarget}
+          onChange={(e) => setConfig('xLiveTarget', e.target.value)}
+          disabled={isServerRunning}
+          placeholder="ユーザー名 または https://x.com/i/broadcasts/..."
+        />
+        <SourceFilterToggle source="x" axis="broadcast" />
+        <StatusLine label="status" value={status.x} configured={!!config.xLiveTarget} />
+        <XLiveLogin isServerRunning={isServerRunning} configured={!!config.xLiveTarget} />
       </Box>
     </SectionPanel>
   );

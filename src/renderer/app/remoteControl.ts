@@ -34,6 +34,7 @@ const sourceStatus: Record<RemoteSource, { status: ConnectionStatusKey; configur
   twitch: { status: 'twitch', configured: (c) => !!c.twitchId },
   niconico: { status: 'niconico', configured: (c) => !!c.niconicoId },
   twitcasting: { status: 'twitcasting', configured: (c) => !!c.twitcastingId },
+  x: { status: 'x', configured: (c) => !!c.xLiveTarget },
   stt: { status: 'stt', configured: (c) => !!c.sherpaStt?.enable },
 };
 

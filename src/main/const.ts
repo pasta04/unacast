@@ -72,6 +72,13 @@ export const electronEvent = {
   YOUTUBE_TEST_LOGIN: 'youtube-test-login',
   GET_YOUTUBE_LOGIN_STATE: 'get-youtube-login-state',
   YOUTUBE_LOGIN_STATE_UPDATED: 'youtube-login-state-updated',
+  /** X のログイン (配信ページのチャットを読むため)。ログインのウィンドウを開く・ログアウト・状態取得・状態変更通知 */
+  X_OPEN_LOGIN: 'x-open-login',
+  X_LOGOUT: 'x-logout',
+  GET_X_LOGIN_STATE: 'get-x-login-state',
+  X_LOGIN_STATE_UPDATED: 'x-login-state-updated',
+  /** X のコメント取得に使っている配信ページを表示する (うまく取れない時の確認用) */
+  X_SHOW_PAGE: 'x-show-page',
   /** YouTube Data API の API キー (利用者ごと) の状態取得・登録・削除・確認 */
   GET_YOUTUBE_API_KEY_STATE: 'get-youtube-api-key-state',
   SET_YOUTUBE_API_KEY: 'set-youtube-api-key',

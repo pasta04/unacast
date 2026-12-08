@@ -14,6 +14,7 @@ import { registerChatWindowCssHandlers } from './chatWindowCss';
 import { registerSpeechControlHandlers } from './speechControl';
 import { applyMediaDeviceWorkarounds, registerMediaDeviceHandlers } from './mediaDevices';
 import { registerYoutubeAuthHandlers } from './youtube-chat/youtubeAuth';
+import { registerXAuthHandlers } from './xLive/xAuth';
 import { registerYoutubeApiKeyHandlers } from './youtube-chat/youtubeApiKey';
 import { initRemoteControl } from './remoteControl';
 import { initMcpServer } from './mcpServer';
@@ -85,6 +86,7 @@ if (!app.requestSingleInstanceLock()) {
     youtubeChat: null as any,
     niconicoChat: null as any,
     twitcastingChat: null as any,
+    xLiveChat: null,
     jpnknFast: null as any,
     sherpaStt: new SherpaSpeechToText(),
     threadNumber: 0,
@@ -272,6 +274,7 @@ if (!app.requestSingleInstanceLock()) {
     registerSpeechControlHandlers();
     registerMediaDeviceHandlers();
     registerYoutubeAuthHandlers();
+    registerXAuthHandlers();
     registerYoutubeApiKeyHandlers();
     registerChatWindowModeHandlers(recreateChatWindow);
     initRemoteControl();

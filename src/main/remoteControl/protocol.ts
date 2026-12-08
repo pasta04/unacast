@@ -12,7 +12,7 @@
 export const REMOTE_PROTOCOL_VERSION = 1;
 
 /** 取得先 */
-export const REMOTE_SOURCES = ['bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'stt'] as const;
+export const REMOTE_SOURCES = ['bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'x', 'stt'] as const;
 export type RemoteSource = (typeof REMOTE_SOURCES)[number];
 
 /** 取得先の接続状態。設定画面の status の丸アイコンと同じ判定 (ok = 緑, error = 赤, idle = 灰) */
@@ -78,7 +78,7 @@ export type RemoteComment = {
   /** unacast の起動中に一意な通し番号 */
   id: number;
   /** 取得先 (system は unacast からのお知らせ) */
-  from: 'system' | 'bbs' | 'youtube' | 'twitch' | 'niconico' | 'twitcasting' | 'jpnkn' | 'stt' | 'external';
+  from: 'system' | 'bbs' | 'youtube' | 'twitch' | 'niconico' | 'twitcasting' | 'x' | 'jpnkn' | 'stt' | 'external';
   /** レス番号 (掲示板など) */
   number?: string;
   /** 名前 (HTML を除いた文字だけ) */

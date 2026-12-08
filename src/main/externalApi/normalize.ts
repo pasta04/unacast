@@ -8,7 +8,7 @@
  * - imgUrl が空の場合の補完 (アイコンディレクトリからの選択) は呼び出し側で行う。
  */
 
-const ALLOWED_FROM: ReadonlyArray<UserComment['from']> = ['bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'stt', 'external'];
+const ALLOWED_FROM: ReadonlyArray<UserComment['from']> = ['bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'x', 'stt', 'external'];
 
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isNonEmptyString = (v: unknown): v is string => isString(v) && v.length > 0;

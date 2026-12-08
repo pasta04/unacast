@@ -29,6 +29,7 @@ import { spawn } from 'child_process';
 import { electronEvent, StartServerResult } from './const';
 import NiconamaComment from './niconama';
 import TwicasComment from './twicas';
+import XLiveComment from './xLive';
 import JpnknFast from './jpnkn';
 import tr from './googletrans';
 import CommentIcons from './CommentIcons';
@@ -557,6 +558,44 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
     twicas.start();
   }
 
+  // X のライブ配信 (配信ページのチャット欄を読み取る)
+  if (globalThis.config.xLiveTarget) {
+    const sendXStatus = (message: string) => globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, { commentType: 'x', category: 'status', message });
+    try {
+      const xLive = new XLiveComment({ target: globalThis.config.xLiveTarget });
+      globalThis.electron.xLiveChat = xLive;
+      xLive.on('start', () => sendXStatus('connection waiting'));
+      xLive.on('wait', () => sendXStatus('wait for chat (配信前・終了後、または URL 違い)'));
+      xLive.on('loginRequired', () => {
+        sendXStatus('error: login required (X にログインしてください)');
+        recordConnectionError('x');
+      });
+      xLive.on('open', () => {
+        recordConnectionSuccess('x');
+        sendXStatus('ok');
+      });
+      xLive.on('comment', (event) => {
+        recordConnectionSuccess('x');
+        globalThis.electron.commentQueueList.push({
+          imgUrl: event.imgUrl || globalThis.electron.iconList.getByFrom('x'),
+          name: event.name,
+          text: event.text,
+          type: 'comment',
+          from: 'x',
+        });
+      });
+      xLive.on('end', () => sendXStatus('disconnect'));
+      xLive.on('error', () => {
+        sendXStatus('error');
+        recordConnectionError('x');
+      });
+      xLive.start();
+    } catch (e) {
+      log.error(e);
+      sendXStatus('error');
+    }
+  }
+
   // jpnkn
   if (globalThis.config.jpnknFastBoardId) {
     const jpn = new JpnknFast(globalThis.config.jpnknFastBoardId);
@@ -954,6 +993,14 @@ const stopServer = async () => {
     globalThis.electron.twitcastingChat.removeAllListeners();
     globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, { commentType: 'twitcasting', category: 'status', message: `connection end` });
     globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, { commentType: 'twitcasting', category: 'liveId', message: `none` });
+  }
+
+  // X のライブ配信の停止
+  if (globalThis.electron.xLiveChat) {
+    globalThis.electron.xLiveChat.stop();
+    globalThis.electron.xLiveChat.removeAllListeners();
+    globalThis.electron.xLiveChat = null;
+    globalThis.electron.mainWindow.webContents.send(electronEvent.UPDATE_STATUS, { commentType: 'x', category: 'status', message: `connection end` });
   }
 
   // jpnkn Fastインターフェース

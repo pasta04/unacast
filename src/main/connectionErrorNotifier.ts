@@ -23,7 +23,7 @@
  * エラー状態が継続していれば閾値経過時に通知が出る。
  */
 
-type NotifiableSource = Extract<CommentSource, 'bbs' | 'jpnkn' | 'youtube' | 'twitch' | 'niconico' | 'twitcasting'>;
+type NotifiableSource = Extract<CommentSource, 'bbs' | 'jpnkn' | 'youtube' | 'twitch' | 'niconico' | 'twitcasting' | 'x'>;
 
 type SourceState = {
   /** 初回成功 (open/comment 等) を受信済みか。false の間は recordConnectionError を無視する */
@@ -50,6 +50,7 @@ const state: Record<NotifiableSource, SourceState> = {
   twitch: newState(),
   niconico: newState(),
   twitcasting: newState(),
+  x: newState(),
 };
 
 const sourceLabels: Record<NotifiableSource, string> = {
@@ -59,6 +60,7 @@ const sourceLabels: Record<NotifiableSource, string> = {
   twitch: 'Twitch',
   niconico: 'ニコ生',
   twitcasting: 'ツイキャス',
+  x: 'X',
 };
 
 const buildNotification = (source: NotifiableSource, limitSec: number): UserComment => {
