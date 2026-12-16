@@ -25,6 +25,8 @@ import type { AppConfig } from '../config';
 import { SectionPanel, Caption, StatusDot, getStatusColor, HelpPopover } from './common';
 import { findUnknownPlaceholders } from '../../../main/yomikoTemplate';
 import { parseResNumberList } from '../../../main/speechText';
+import { parseExtraParams } from '../../../main/openaiTts/params';
+import { invokeTestOpenAiTts } from '../ipc';
 
 type YomikoType = AppConfig['typeYomiko'];
 
@@ -33,6 +35,7 @@ const yomikoOptions: { value: YomikoType; label: string }[] = [
   { value: 'tamiyasu', label: '民安★Talk' },
   { value: 'bouyomi', label: '棒読みちゃん' },
   { value: 'voicevox', label: 'VOICE VOX' },
+  { value: 'openaiTts', label: 'OpenAI互換TTS' },
 ];
 
 /** テンプレートのソース別設定の行定義。anonymous=true のソースだけ匿名用テンプレートを持てる */
@@ -269,6 +272,120 @@ const YomikoDictionaryDialog: React.FC = () => {
   );
 };
 
+/** OpenAI 互換 TTS (Irodori-TTS-Server など) の設定 */
+const OpenAiTtsSettings: React.FC = () => {
+  const config = useAppStore((s) => s.config);
+  const setConfig = useAppStore((s) => s.setConfig);
+  const tts = config.openaiTts;
+  const setTts = (patch: Partial<AppConfig['openaiTts']>) => setConfig('openaiTts', { ...tts, ...patch });
+  const extraError = parseExtraParams(tts.extraParams).error;
+  const [testing, setTesting] = React.useState(false);
+  const [testResult, setTestResult] = React.useState<{ ok: boolean; message: string } | null>(null);
+
+  const runTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      setTestResult(await invokeTestOpenAiTts(tts, config.bouyomiVolume));
+    } catch (e) {
+      setTestResult({ ok: false, message: String(e) });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <>
+      <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mt: 1 }}>
+        OpenAI互換TTS設定
+      </Typography>
+      <Box sx={{ maxWidth: 600 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+            サーバーURL
+          </Typography>
+          <HelpPopover>
+            OpenAI の音声合成API (POST /v1/audio/speech) と同じ形のサーバーにつなぎます。
+            <br />
+            Irodori-TTS-Server を使う場合は、先にサーバーを起動しておいてください (既定のポートは 8088)。
+            <br />
+            <br />
+            <code>/v1/audio/speech</code> は省略できます。音量は棒読みちゃん設定の音量を使います。
+          </HelpPopover>
+        </Box>
+        <Caption>空の場合は http://127.0.0.1:8088 (Irodori-TTS-Server の既定) に接続します。</Caption>
+        <TextField fullWidth size="small" value={tts.url} placeholder="http://127.0.0.1:8088" onChange={(e) => setTts({ url: e.target.value })} />
+        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+              モデル
+            </Typography>
+            <TextField fullWidth size="small" value={tts.model} placeholder="irodori-tts" onChange={(e) => setTts({ model: e.target.value })} />
+          </Box>
+          <Box sx={{ flex: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+                声 (voice)
+              </Typography>
+              <HelpPopover>
+                Irodori-TTS-Server では、voices フォルダに置いた参照音声のファイル名 (拡張子なし) を指定します。
+                <br />
+                空の場合はサーバーの既定の声になります。
+              </HelpPopover>
+            </Box>
+            <TextField fullWidth size="small" value={tts.voice} placeholder="(サーバーの既定)" onChange={(e) => setTts({ voice: e.target.value })} />
+          </Box>
+        </Box>
+        <Box sx={{ mt: 1 }}>
+          <Typography variant="body2">
+            速さ <strong>{tts.speed.toFixed(2)}</strong>
+          </Typography>
+          <Slider min={0.5} max={2} step={0.05} value={tts.speed} onChange={(_, v) => setTts({ speed: Number(v) })} sx={{ maxWidth: 480 }} />
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+            追加パラメータ (JSON)
+          </Typography>
+          <HelpPopover>
+            リクエストに足すパラメータを JSON で書きます。サーバー独自のオプションに使います。
+            <br />
+            <br />
+            <strong>Irodori-TTS-Server の例 (話し方の指定):</strong>
+            <br />
+            <code>{'{"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}'}</code>
+            <br />
+            <br />
+            <strong>参照音声なしで声を文章で指定する例:</strong>
+            <br />
+            <code>{'{"voice": "none", "irodori": {"voice_caption": "落ち着いた低めの女性の声。"}}'}</code>
+          </HelpPopover>
+        </Box>
+        <TextField
+          fullWidth
+          size="small"
+          multiline
+          minRows={2}
+          value={tts.extraParams}
+          placeholder='{"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}'
+          error={!!extraError}
+          helperText={extraError || ' '}
+          onChange={(e) => setTts({ extraParams: e.target.value })}
+        />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Button variant="outlined" size="small" disabled={testing || !!extraError} onClick={runTest}>
+            {testing ? '合成中…' : 'テスト再生'}
+          </Button>
+          {testResult && (
+            <Typography variant="caption" color={testResult.ok ? 'success.main' : 'error'} sx={{ wordBreak: 'break-all' }}>
+              {testResult.message}
+            </Typography>
+          )}
+        </Box>
+      </Box>
+    </>
+  );
+};
+
 export const Yomiko: React.FC = () => {
   const config = useAppStore((s) => s.config);
   const setConfig = useAppStore((s) => s.setConfig);
@@ -407,6 +524,8 @@ export const Yomiko: React.FC = () => {
           status: {voicevoxStatus}
         </Typography>
       </Box>
+
+      <OpenAiTtsSettings />
 
       <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mt: 1 }}>
         その他の読み子設定

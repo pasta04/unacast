@@ -25,6 +25,7 @@ import getRes, { getRes as getBbsResponse, getThreadList, threadUrlToBoardInfo }
 import { CommentItem, ImageItem } from './youtube-chat/parser';
 import bouyomiChan from './bouyomi-chan';
 import VoiceVoxClient, { type VoiceVoxMode } from './voicevox';
+import OpenAiTtsClient from './openaiTts';
 import { spawn } from 'child_process';
 import { electronEvent, StartServerResult } from './const';
 import NiconamaComment from './niconama';
@@ -133,6 +134,9 @@ const getBouyomi = (): bouyomiChan | undefined => {
 
 /** VoiceVoxインスタンス */
 let voiceVox: VoiceVoxClient;
+
+/** OpenAI 互換 TTS の読み子。設定は読み上げのたびに globalThis.config から読む */
+const openAiTts = new OpenAiTtsClient();
 
 /** スレッド定期取得実行するか */
 let threadIntervalEvent = false;
@@ -1354,22 +1358,61 @@ let speechGeneration = 0;
  * 再生自体は renderer の audio 要素なので途切れない)。エンジン HTTP API 接続の場合は非同期。
  * 将来課題: FFI 合成の worker_threads 化。
  */
-const speakVoicevoxChunked = async (msg: string, gen: number) => {
+const speakVoicevoxChunked = (msg: string, gen: number) =>
+  speakChunked(
+    'voicevox',
+    msg,
+    gen,
+    // プレフィックスは先頭チャンクのみ
+    (chunk, isFirst) => voiceVox.synthesize(chunk, isFirst),
+    (buf) => voiceVox.playWav(buf),
+  );
+
+/** 読み上げの音量 (0〜100)。-1 (棒読みちゃん側の設定に従う) など範囲外は audio 要素で使える値に寄せる */
+const getYomikoVolume = () => {
+  const v = globalThis.config?.bouyomiVolume ?? 50;
+  return v < 0 ? 100 : Math.min(100, v);
+};
+
+/** OpenAI 互換 TTS の分割読み上げ */
+const speakOpenAiTtsChunked = (msg: string, gen: number) =>
+  speakChunked(
+    'openaiTts',
+    msg,
+    gen,
+    (chunk) => openAiTts.synthesize(globalThis.config.openaiTts, chunk),
+    (buf) => globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: getYomikoVolume(), deviceId: undefined }),
+  );
+
+/**
+ * 分割読み上げの共通部分。先頭チャンクの再生中に次のチャンクを合成する。
+ * 再生は renderer の audio 要素で行い、再生完了 (SPEAKING_END) で isSpeaking が false になる。
+ */
+const speakChunked = async (
+  label: string,
+  msg: string,
+  gen: number,
+  synthesize: (chunk: string, isFirst: boolean) => Promise<Uint8Array | null>,
+  play: (buf: Uint8Array) => void,
+) => {
   const chunks = splitYomikoText(msg);
-  if (chunks.length > 1) log.info(`[playYomiko] voicevox 分割読み上げ (${chunks.length}チャンク)`);
-  // 先頭チャンクを合成 (プレフィックスは先頭のみ)
-  let next = await voiceVox.synthesize(chunks[0], true);
+  if (chunks.length === 0) {
+    isSpeaking = false;
+    return;
+  }
+  if (chunks.length > 1) log.info(`[playYomiko] ${label} 分割読み上げ (${chunks.length}チャンク)`);
+  let next = await synthesize(chunks[0], true);
   for (let i = 0; i < chunks.length; i++) {
     if (gen !== speechGeneration) return; // 新しい発話に中断された (isSpeaking は新しい発話の所有物なので触らない)
     const buf = next;
     next = null;
     if (buf) {
       isSpeaking = true;
-      voiceVox.playWav(buf);
+      play(buf);
     }
     // 再生中に次のチャンクを合成しておく
     if (i + 1 < chunks.length) {
-      next = await voiceVox.synthesize(chunks[i + 1], false);
+      next = await synthesize(chunks[i + 1], false);
     }
     if (buf) {
       // このチャンクの再生完了 (SPEAKING_END) または中断を待つ。
@@ -1402,6 +1445,12 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
       case 'voicevox': {
         // 強制的に発話を終了する
         if (voiceVox) voiceVox.abort();
+        break;
+      }
+      case 'openaiTts': {
+        // 再生中の音声を止め、合成中のリクエストを打ち切る
+        openAiTts.abort();
+        globalThis.electron.mainWindow.webContents.send(electronEvent.ABORT_WAV);
         break;
       }
     }
@@ -1437,6 +1486,10 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
       }
       break;
     }
+    case 'openaiTts': {
+      await speakOpenAiTtsChunked(msg, gen);
+      return;
+    }
     default:
       isSpeaking = false;
       break;
@@ -1448,6 +1501,19 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
   // log.info('[playYomiko] end');
 };
 ipcMain.on(electronEvent.SPEAKING_END, () => (isSpeaking = false));
+
+/**
+ * OpenAI 互換 TTS のテスト再生 (設定画面のボタンから)。
+ * 設定画面で編集中の値で合成して鳴らし、結果のメッセージを返す。読み上げ中の発話とは別に鳴る
+ */
+ipcMain.handle(electronEvent.TEST_OPENAI_TTS, async (_event, cfg: (typeof globalThis)['config']['openaiTts'], volume: number) => {
+  const started = Date.now();
+  const result = await openAiTts.request(cfg, 'これは読み上げのテストです。');
+  if (!result.ok) return { ok: false, message: result.message };
+  const v = volume < 0 ? 100 : Math.min(100, volume);
+  globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: result.audio, volume: v, deviceId: undefined });
+  return { ok: true, message: `合成できました (${((Date.now() - started) / 1000).toFixed(1)} 秒)` };
+});
 
 /**
  * 民安★Talk に文章を渡す (vrx.exe "文章")。民安★Talk は常駐アプリで、起動したプロセスは渡したらすぐ終わる。
@@ -1473,6 +1539,7 @@ let currentYomikoType: typeof config.typeYomiko = 'none';
 /**
  * 読み上げ中断ボタン (#77) で呼ばれる。読み子の発話を止め、playYomiko の待ちを打ち切る。
  * - VOICEVOX: 再生を止め、世代を進めて残りの分割チャンクを捨てる
+ * - OpenAI 互換 TTS: VOICEVOX と同じく再生を止め、合成中のリクエストも打ち切る
  * - 棒読みちゃん: 今読んでいる 1 件をスキップさせる
  * - 民安★Talk: 短い文章を送って割り込む (民安★Talk の「ただちに再生」が有効な場合に今の読み上げが止まる)
  */
@@ -1481,6 +1548,10 @@ setSpeechStopHandler(() => {
   switch (currentYomikoType) {
     case 'voicevox':
       voiceVox?.abort();
+      break;
+    case 'openaiTts':
+      openAiTts.abort();
+      globalThis.electron.mainWindow.webContents.send(electronEvent.ABORT_WAV);
       break;
     case 'bouyomi':
       getBouyomi()?.skip();

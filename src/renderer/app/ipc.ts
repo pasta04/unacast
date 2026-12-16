@@ -316,6 +316,10 @@ export const sendCommentTest = (config: AppConfig) => {
   ipcRenderer.send(electronEvent.COMMENT_TEST, config);
 };
 
+/** OpenAI 互換 TTS のテスト再生 */
+export const invokeTestOpenAiTts = (openaiTts: AppConfig['openaiTts'], volume: number): Promise<{ ok: boolean; message: string }> =>
+  ipcRenderer.invoke(electronEvent.TEST_OPENAI_TTS, openaiTts, volume);
+
 export const sendLoadVoicevox = (voicevox: AppConfig['voicevox']) => {
   ipcRenderer.send(electronEvent.LOAD_VOICEVOX, voicevox);
 };

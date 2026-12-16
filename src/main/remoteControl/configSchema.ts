@@ -35,7 +35,7 @@ export type ConfigSchema =
   | (Common & { type: 'array'; items: ConfigSchema });
 
 const SOURCES = ['bbs', 'jpnkn', 'youtube', 'twitch', 'niconico', 'twitcasting', 'stt', 'external'] as const;
-const YOMIKO_TYPES = ['none', 'tamiyasu', 'bouyomi', 'voicevox'] as const;
+const YOMIKO_TYPES = ['none', 'tamiyasu', 'bouyomi', 'voicevox', 'openaiTts'] as const;
 const PORT = { type: 'number', integer: true, min: 1, max: 65535 } as const;
 
 /** 設定の全項目 (トップレベルの項目は AppConfig と同じ) */
@@ -155,12 +155,12 @@ export const configSchema = {
     type: 'string',
     enum: YOMIKO_TYPES,
     description:
-      '読み上げに使う読み子。none: 読み上げない, tamiyasu: 民安★Talk, bouyomi: 棒読みちゃん, voicevox: VOICEVOX (VOICEVOX につながったかは get_status の voicevox で分かる)',
+      '読み上げに使う読み子。none: 読み上げない, tamiyasu: 民安★Talk, bouyomi: 棒読みちゃん, voicevox: VOICEVOX (VOICEVOX につながったかは get_status の voicevox で分かる), openaiTts: OpenAI 互換 TTS (Irodori-TTS-Server など。設定は openaiTts)',
   },
   typeYomikoStt: { type: 'string', enum: YOMIKO_TYPES, description: '音声認識のコメントの読み子 (値は typeYomiko と同じ)' },
   tamiyasuPath: { type: 'string', description: '民安★Talk の実行ファイルのパス' },
   bouyomiPort: { ...PORT, description: '棒読みちゃんの待ち受けポート' },
-  bouyomiVolume: { type: 'number', min: -1, max: 100, description: '読み上げの音量 (0〜100。-1 は棒読みちゃん側の設定に従う)。棒読みちゃん・VOICEVOX に効く' },
+  bouyomiVolume: { type: 'number', min: -1, max: 100, description: '読み上げの音量 (0〜100。-1 は棒読みちゃん側の設定に従う)。棒読みちゃん・VOICEVOX・OpenAI 互換 TTS に効く' },
   voicevox: {
     type: 'object',
     description: 'VOICEVOX の設定',
@@ -171,6 +171,20 @@ export const configSchema = {
         type: 'string',
         description:
           '話者とスタイル。話者名とスタイル名を、半角の \\ 1 つで区切る (例: ずんだもん\\ノーマル)。選べる値は get_voicevox_speakers で分かる。一覧に無い名前にすると、先頭の話者・スタイルで読み上げる',
+      },
+    },
+  },
+  openaiTts: {
+    type: 'object',
+    description: 'OpenAI 互換 TTS (POST /v1/audio/speech) の設定。Irodori-TTS-Server などにつなぐ',
+    properties: {
+      url: { type: 'string', description: 'サーバーの URL。空なら http://127.0.0.1:8088 (Irodori-TTS-Server の既定)。/v1/audio/speech は省略できる' },
+      model: { type: 'string', description: 'モデル名。空なら irodori-tts' },
+      voice: { type: 'string', description: '声 (voice)。Irodori-TTS-Server では voices フォルダの音声のファイル名 (拡張子なし)。空ならサーバーの既定の声' },
+      speed: { type: 'number', min: 0.25, max: 4, description: '話す速さ (1.0 が標準)' },
+      extraParams: {
+        type: 'string',
+        description: 'リクエストに足す追加パラメータ (JSON オブジェクトの文字列)。例: {"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}',
       },
     },
   },

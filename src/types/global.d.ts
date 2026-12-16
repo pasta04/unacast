@@ -154,9 +154,9 @@ declare global {
     /** 音声認識レス着信音再生 */
     let playSeStt: boolean;
     /** 読み子の種類 */
-    let typeYomiko: 'none' | 'tamiyasu' | 'bouyomi' | 'voicevox';
+    let typeYomiko: 'none' | 'tamiyasu' | 'bouyomi' | 'voicevox' | 'openaiTts';
     /** 音声認識テキスト読み子の種類 */
-    let typeYomikoStt: 'none' | 'tamiyasu' | 'bouyomi' | 'voicevox';
+    let typeYomikoStt: 'none' | 'tamiyasu' | 'bouyomi' | 'voicevox' | 'openaiTts';
     let yomikoDictionary: {
       /** 置き換えられるテキストパターン **/
       pattern: string;
@@ -180,6 +180,19 @@ declare global {
       engineUrl: string;
       /** 話者とスタイル(名前を\で区切った文字列) **/
       speakerAndStyle: string;
+    };
+    /** OpenAI 互換 TTS (Irodori-TTS-Server など) の設定 */
+    let openaiTts: {
+      /** サーバーの URL。空なら http://127.0.0.1:8088。/v1/audio/speech は省略できる */
+      url: string;
+      /** モデル名。空なら irodori-tts */
+      model: string;
+      /** 声 (voice)。空ならサーバーの既定の声 */
+      voice: string;
+      /** 話す速さ (1.0 が標準) */
+      speed: number;
+      /** リクエストに足す追加パラメータ (JSON オブジェクトの文字列)。例: {"irodori": {"style_caption": "..."}} */
+      extraParams: string;
     };
     /** 読み子へ渡す時に改行を置換 */
     let yomikoReplaceNewline: boolean;
