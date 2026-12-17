@@ -477,12 +477,18 @@ class VoiceVoxEngineApi implements IVoiceVoxCore {
     }
   }
 
-  /** エンジンが今も応答するか (GET /version) */
+  /**
+   * エンジンが今も応答するか (GET /version)。
+   * 応答がなければ available を false にする (エンジン = VOICEVOX アプリが終了した時など)。
+   * つなぎ直すには VoiceVoxClient.init() を呼ぶ
+   */
   async isReachable(): Promise<boolean> {
     try {
       await axios.get(`${this.baseUrl}/version`, { timeout: 3000, proxy: false });
       return true;
-    } catch {
+    } catch (e) {
+      if (this.available) log.info(`[voicevox] エンジン HTTP API が応答しません (${this.baseUrl}): ${e}`);
+      this.available = false;
       return false;
     }
   }
@@ -603,6 +609,8 @@ class VoiceVoxClient {
   /**
    * DLL が読み込めなかった場合にエンジン HTTP API へのフォールバックを試す。
    * VoiceVoxClient を new した後、available を参照する前に await すること。
+   * エンジン HTTP API 接続が切れた後 (isReachable が false を返した後) に呼ぶと、つなぎ直す。
+   * DLL の読み込みはやり直さない
    */
   async init(): Promise<void> {
     if (this.voicevox_core.available) return;
@@ -631,7 +639,7 @@ class VoiceVoxClient {
   }
   /**
    * 今もつながっているか。エンジン HTTP API 接続では応答を確かめる。
-   * 一度つながった後にエンジン (VOICEVOX アプリ) が終了した場合は false になる。
+   * 一度つながった後にエンジン (VOICEVOX アプリ) が終了した場合は false になり、available も false になる。
    * DLL 接続は接続がないので available と同じ
    */
   async isReachable(): Promise<boolean> {

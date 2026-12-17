@@ -100,10 +100,10 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
     {
       title: '状態の取得',
       description:
-        'unacast の今の状態を返します。サーバー (配信画面の待ち受け) が起動中か、取得先ごとの接続状態 (ok/error/idle) と配信画面に表示するか、読み上げ中か、音量、チャットウィンドウの表示モード、掲示板のスレ状況 (タイトル・レス数・上限)、VOICEVOX の接続状態など。voicevox.connected は VOICEVOX につながっているか (読み子に VOICEVOX を使っていない間は、まだつないでおらず false のことがある)。',
+        'unacast の今の状態を返します。サーバー (配信画面の待ち受け) が起動中か、取得先ごとの接続状態 (ok/error/idle) と配信画面に表示するか、読み上げ中か、音量、チャットウィンドウの表示モード、掲示板のスレ状況 (タイトル・レス数・上限)、VOICEVOX の接続状態など。voicevox.connected は VOICEVOX につながっているか (読み子に VOICEVOX を使っていない間は、まだつないでおらず false のことがある)。エンジン API 接続では呼ぶたびに応答を確かめ、VOICEVOX アプリが終了していれば false になる。',
       annotations: { readOnlyHint: true },
     },
-    async () => json({ ...buildRemoteState(), voicevox: getVoiceVoxState() }),
+    async () => json({ ...buildRemoteState(), voicevox: await getVoiceVoxState() }),
   );
 
   server.registerTool(
@@ -166,7 +166,7 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
         const { config } = await requestRenderer('config.get', undefined);
         const speakers = await getVoiceVoxSpeakers(config as unknown as (typeof globalThis)['config']);
         if (speakers.length === 0) return fail('VOICEVOX につながりません。VOICEVOX のアプリを起動するか、設定の voicevox.path・voicevox.engineUrl を確かめてください');
-        return json({ ...getVoiceVoxState(), speakers });
+        return json({ ...(await getVoiceVoxState()), speakers });
       } catch (e) {
         return fail(`話者の一覧を取得できませんでした: ${e instanceof Error ? e.message : String(e)}`);
       }

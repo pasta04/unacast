@@ -168,16 +168,25 @@ let serverId = 0;
  * VOICEVOX の読み込み(Rendererからの要求による)
  */
 const loadVoiceVox = async (config_voicevox: (typeof config)['voicevox'], force = false) => {
-  if (!voiceVox?.available || force) {
+  if (!voiceVox || voiceVox.mode === 'none' || force) {
     voiceVox = new VoiceVoxClient({ path: config_voicevox.path, engineUrl: config_voicevox.engineUrl });
     // DLL が読めない場合はエンジン HTTP API へのフォールバックを試す
     await voiceVox.init();
+  } else if (!voiceVox.available) {
+    // 一度つながった後に切れた (VOICEVOX アプリが終了した) 場合は、話者や音量の設定を残したままつなぎ直す
+    await voiceVox.init();
   }
+  sendVoiceVoxConfig(config_voicevox.speakerAndStyle);
+};
+
+/** VOICEVOX の接続状態と話者の一覧を設定画面に知らせる */
+const sendVoiceVoxConfig = (speakerAndStyle: string | undefined) => {
+  if (!voiceVox) return;
   const configuration = {
     path: voiceVox.path,
     available: voiceVox.available,
     mode: voiceVox.mode,
-    speakerAndStyle: config_voicevox.speakerAndStyle,
+    speakerAndStyle,
     speakers: voiceVox.speakers.reduce((state: { speaker: string; style: string }[], speaker) => {
       return state.concat(
         speaker.styles.map((style) => {
@@ -196,11 +205,43 @@ export type VoiceVoxState = {
   mode: VoiceVoxMode;
 };
 
-/** VOICEVOX の接続状態 */
-export const getVoiceVoxState = (): VoiceVoxState => ({ connected: voiceVox?.available ?? false, mode: voiceVox?.mode ?? 'none' });
+/** 最後に VOICEVOX へのつなぎ直しを試した時刻 */
+let lastVoiceVoxReconnectAt = 0;
+/** つながらない間は、この間隔より短くはつなぎ直しを試さない (応答しない URL で読み上げのたびに待たないように) */
+const VOICEVOX_RECONNECT_INTERVAL_MS = 10 * 1000;
+
+/**
+ * VOICEVOX の接続状態を確かめ直す (変わるのはエンジン HTTP API 接続だけ。DLL 接続は切れない)。
+ * - つながっていたのに応答しなければ、つながっていない状態にする
+ * - つながっていなければ、つなぎ直しを試す (前回から VOICEVOX_RECONNECT_INTERVAL_MS 以上たっていれば)
+ * 状態が変わったら設定画面にも知らせる。今つながっているかを返す
+ */
+const refreshVoiceVoxConnection = async (): Promise<boolean> => {
+  if (!voiceVox) return false;
+  const before = voiceVox.available;
+  if (before) {
+    await voiceVox.isReachable();
+  } else if (Date.now() - lastVoiceVoxReconnectAt >= VOICEVOX_RECONNECT_INTERVAL_MS) {
+    lastVoiceVoxReconnectAt = Date.now();
+    await voiceVox.init();
+  }
+  if (voiceVox.available !== before) {
+    log.info(`[voicevox] 接続状態が変わりました: ${before ? 'つながっている' : 'つながっていない'} → ${voiceVox.available ? 'つながっている' : 'つながっていない'}`);
+    sendVoiceVoxConfig(globalThis.config?.voicevox?.speakerAndStyle);
+  }
+  return voiceVox.available;
+};
+
+/** VOICEVOX の接続状態。エンジン HTTP API 接続では、応答を確かめ直してから返す */
+export const getVoiceVoxState = async (): Promise<VoiceVoxState> => {
+  const connected = await refreshVoiceVoxConnection();
+  return { connected, mode: connected ? voiceVox.mode : 'none' };
+};
 
 /** VOICEVOX の話者とスタイルの一覧を返す。つながっていなければ、設定の場所につなぎ直してから返す (つながらなければ空) */
 export const getVoiceVoxSpeakers = async (cfg: Pick<(typeof globalThis)['config'], 'voicevox' | 'bouyomiVolume'>) => {
+  // つながっていることになっていても、エンジンが終了していれば一覧は使えないので確かめ直す
+  if (voiceVox?.available) await refreshVoiceVoxConnection();
   if (!voiceVox?.available) {
     const loading = loadVoiceVox(cfg.voicevox);
     // loadVoiceVox は話者と音量を設定しないので、ここで合わせる (サーバー起動中なら次の読み上げから使われる)
@@ -1378,8 +1419,8 @@ const speakVoicevoxChunked = (msg: string, gen: number) =>
       const buf = await voiceVox.synthesize(chunk, isFirst);
       if (buf) {
         clearYomikoError('voicevox');
-      } else if (!(await voiceVox.isReachable())) {
-        // 一度つながった後に VOICEVOX アプリが終了した場合など
+      } else if (!(await refreshVoiceVoxConnection())) {
+        // 一度つながった後に VOICEVOX アプリが終了した場合など (状態も「つながっていない」になる)
         notifyYomikoError('voicevox', VOICEVOX_NOT_CONNECTED_MESSAGE);
       } else {
         notifyYomikoError('voicevox', 'VOICE VOXで読み上げられませんでした。詳しくはログを確かめてください。');
@@ -1524,7 +1565,8 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
       break;
     }
     case 'voicevox': {
-      if (!voiceVox?.available) {
+      // つながっていなければ、つなぎ直しを試す (VOICEVOX アプリを後から起動した・起動し直した場合に読めるように)
+      if (!voiceVox?.available && !(await refreshVoiceVoxConnection())) {
         notifyYomikoError('voicevox', VOICEVOX_NOT_CONNECTED_MESSAGE);
         isSpeaking = false;
         break;
