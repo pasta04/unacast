@@ -164,7 +164,7 @@ export const configSchema = {
     type: 'number',
     min: -1,
     max: 100,
-    description: '読み上げの音量 (0〜100。-1 は棒読みちゃん側の設定に従う)。棒読みちゃん・VOICEVOX に効く (OpenAI 互換 TTS は openaiTts.volume)',
+    description: '読み上げ音量 (0〜100。-1 は棒読みちゃん側の設定に従う)。棒読みちゃん・VOICEVOX・OpenAI 互換 TTS で共通 (VOICEVOX・OpenAI 互換 TTS では -1 は 100)',
   },
   voicevox: {
     type: 'object',
@@ -190,7 +190,6 @@ export const configSchema = {
         description: '声 (voice)。Irodori-TTS-Server では voices フォルダの音声のファイル名 (拡張子なし)。空ならサーバーの既定の声。選べる値は get_openai_tts_voices で分かる',
       },
       speed: { type: 'number', min: 0.25, max: 4, description: '話す速さ (1.0 が標準)' },
-      volume: { type: 'number', min: 0, max: 100, description: '読み上げの音量 (0〜100)。棒読みちゃん・VOICEVOX の bouyomiVolume とは別' },
       extraParams: {
         type: 'string',
         description: 'リクエストに足す追加パラメータ (JSON オブジェクトの文字列)。例: {"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}',

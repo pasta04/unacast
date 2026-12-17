@@ -132,6 +132,12 @@ const getBouyomi = (): bouyomiChan | undefined => {
   return bouyomi;
 };
 
+/**
+ * 読み上げ音量 (bouyomiVolume: -1〜100) を、unacast 内で鳴らす読み子 (VOICEVOX・OpenAI 互換 TTS) の音量 (0〜100) にする。
+ * -1 (棒読みちゃん側の設定に従う) は、従う先が無いので 100 にする
+ */
+const audioVolumeOf = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? (v < 0 ? 100 : Math.min(100, v)) : 50);
+
 /** VoiceVoxインスタンス */
 let voiceVox: VoiceVoxClient;
 
@@ -199,7 +205,7 @@ export const getVoiceVoxSpeakers = async (cfg: Pick<(typeof globalThis)['config'
     const loading = loadVoiceVox(cfg.voicevox);
     // loadVoiceVox は話者と音量を設定しないので、ここで合わせる (サーバー起動中なら次の読み上げから使われる)
     voiceVox.speaker = cfg.voicevox.speakerAndStyle;
-    voiceVox.volume = cfg.bouyomiVolume;
+    voiceVox.volume = audioVolumeOf(cfg.bouyomiVolume);
     await loading;
   }
   return voiceVox.speakers.map((speaker) => ({ speaker: speaker.name, styles: speaker.styles.map((style) => style.name) }));
@@ -279,7 +285,7 @@ ipcMain.on(electronEvent.APPLY_CONFIG, async (event: any, config: (typeof global
   }
   if (voiceVox) {
     voiceVox.speaker = config.voicevox?.speakerAndStyle || '';
-    voiceVox.volume = config.bouyomiVolume;
+    voiceVox.volume = audioVolumeOf(config.bouyomiVolume);
   }
   // 読み子を棒読みちゃんに切り替えた時やポートを変えた時も、次の読み上げから今の設定で送る (getBouyomi)
   if (bouyomi) bouyomi.setVolume(config.bouyomiVolume);
@@ -626,13 +632,13 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
           path: config.voicevox.path,
           engineUrl: config.voicevox.engineUrl,
           speaker: config.voicevox.speakerAndStyle,
-          volume: config.bouyomiVolume,
+          volume: audioVolumeOf(config.bouyomiVolume),
         });
         // DLL が読めない場合はエンジン HTTP API へのフォールバックを試す
         await voiceVox.init();
       } else {
         voiceVox.speaker = config.voicevox.speakerAndStyle;
-        voiceVox.volume = config.bouyomiVolume;
+        voiceVox.volume = audioVolumeOf(config.bouyomiVolume);
       }
     }
   }
@@ -1368,9 +1374,6 @@ const speakVoicevoxChunked = (msg: string, gen: number) =>
     (buf) => voiceVox.playWav(buf),
   );
 
-/** audio 要素で使える音量 (0〜100) に寄せる。旧設定で音量が無い時は 50 */
-const clampVolume = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50);
-
 /** OpenAI 互換 TTS の分割読み上げ */
 const speakOpenAiTtsChunked = (msg: string, gen: number) =>
   speakChunked(
@@ -1379,7 +1382,7 @@ const speakOpenAiTtsChunked = (msg: string, gen: number) =>
     gen,
     (chunk) => openAiTts.synthesize(globalThis.config.openaiTts, chunk),
     (buf) =>
-      globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: clampVolume(globalThis.config.openaiTts?.volume), deviceId: undefined }),
+      globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: audioVolumeOf(globalThis.config.bouyomiVolume), deviceId: undefined }),
   );
 
 /**
@@ -1513,7 +1516,7 @@ ipcMain.handle(electronEvent.TEST_OPENAI_TTS, async (_event, cfg: (typeof global
   const started = Date.now();
   const result = await openAiTts.request(cfg, 'これは読み上げのテストです。');
   if (!result.ok) return { ok: false, message: result.message };
-  globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: result.audio, volume: clampVolume(volume), deviceId: undefined });
+  globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: result.audio, volume: audioVolumeOf(volume), deviceId: undefined });
   return { ok: true, message: `合成できました (${((Date.now() - started) / 1000).toFixed(1)} 秒)` };
 });
 

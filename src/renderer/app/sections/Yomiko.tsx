@@ -24,7 +24,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useAppStore } from '../store';
 import type { AppConfig } from '../config';
-import { SectionPanel, SubPanel, Caption, StatusDot, getStatusColor, HelpPopover } from './common';
+import { SectionPanel, SubPanel, StatusDot, getStatusColor, HelpPopover } from './common';
 import { findUnknownPlaceholders } from '../../../main/yomikoTemplate';
 import { parseResNumberList } from '../../../main/speechText';
 import { parseExtraParams } from '../../../main/openaiTts/params';
@@ -317,7 +317,7 @@ const OpenAiTtsSettings: React.FC = () => {
     setTesting(true);
     setTestResult(null);
     try {
-      setTestResult(await invokeTestOpenAiTts(tts, tts.volume));
+      setTestResult(await invokeTestOpenAiTts(tts, config.bouyomiVolume));
     } catch (e) {
       setTestResult({ ok: false, message: String(e) });
     } finally {
@@ -409,12 +409,6 @@ const OpenAiTtsSettings: React.FC = () => {
         </Box>
         <Box sx={{ mt: 1 }}>
           <Typography variant="body2">
-            音量 <strong>{tts.volume}</strong>
-          </Typography>
-          <Slider min={0} max={100} value={tts.volume} onChange={(_, v) => setTts({ volume: Number(v) })} sx={{ maxWidth: 480 }} />
-        </Box>
-        <Box>
-          <Typography variant="body2">
             速さ <strong>{tts.speed.toFixed(2)}</strong>
           </Typography>
           <Slider min={0.5} max={2} step={0.05} value={tts.speed} onChange={(_, v) => setTts({ speed: Number(v) })} sx={{ maxWidth: 480 }} />
@@ -493,6 +487,25 @@ export const Yomiko: React.FC = () => {
         </FormControl>
       </SubPanel>
 
+      <SubPanel
+        title="読み上げ音量"
+        help={
+          <>
+            棒読みちゃん・VOICE VOX・OpenAI互換TTS で共通の音量です。
+            <br />
+            <br />
+            -1 は棒読みちゃん側の設定に従います。VOICE VOX・OpenAI互換TTS では 100 として扱います。
+            <br />
+            民安★Talk には効きません。
+          </>
+        }
+      >
+        <Typography variant="body2">
+          音量 <strong>{config.bouyomiVolume}</strong>
+        </Typography>
+        <Slider min={-1} max={100} value={config.bouyomiVolume} onChange={(_, v) => setConfig('bouyomiVolume', Number(v))} sx={{ maxWidth: 480 }} />
+      </SubPanel>
+
       <SubPanel title="民安★Talk" help={<Box>読み上げ中断機能を効かせたい場合は、民安★Talkの設定の「ただちに再生」をオンにしてください。</Box>}>
         <Box sx={{ maxWidth: 600 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
@@ -515,13 +528,6 @@ export const Yomiko: React.FC = () => {
               setConfig('bouyomiPort', Number.isNaN(v) ? 0 : v);
             }}
           />
-        </Box>
-        <Box sx={{ mt: 1 }}>
-          <Typography variant="body2">
-            音量 <strong>{config.bouyomiVolume}</strong>
-          </Typography>
-          <Caption>VOICE VOX の音量にも使います。-1 は棒読みちゃん側の設定に従います。</Caption>
-          <Slider min={-1} max={100} value={config.bouyomiVolume} onChange={(_, v) => setConfig('bouyomiVolume', Number(v))} sx={{ maxWidth: 480 }} />
         </Box>
       </SubPanel>
 

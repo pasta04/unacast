@@ -167,7 +167,7 @@ declare global {
     let tamiyasuPath: string;
     /** 棒読みちゃんの待ち受けポート */
     let bouyomiPort: number;
-    /** 棒読みちゃんの音量 */
+    /** 読み上げ音量 (-1〜100)。棒読みちゃん・VOICEVOX・OpenAI 互換 TTS で共通。-1 は棒読みちゃん側の設定に従う (VOICEVOX・OpenAI 互換 TTS では 100) */
     let bouyomiVolume: number;
     /** VOICE VOX 設定 **/
     let voicevox: {
@@ -191,8 +191,6 @@ declare global {
       voice: string;
       /** 話す速さ (1.0 が標準) */
       speed: number;
-      /** 読み上げの音量 (0〜100)。棒読みちゃんの音量とは別 */
-      volume: number;
       /** リクエストに足す追加パラメータ (JSON オブジェクトの文字列)。例: {"irodori": {"style_caption": "..."}} */
       extraParams: string;
     };
