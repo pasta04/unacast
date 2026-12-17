@@ -191,6 +191,8 @@ declare global {
       voice: string;
       /** 話す速さ (1.0 が標準) */
       speed: number;
+      /** 読み上げの音量 (0〜100)。棒読みちゃんの音量とは別 */
+      volume: number;
       /** リクエストに足す追加パラメータ (JSON オブジェクトの文字列)。例: {"irodori": {"style_caption": "..."}} */
       extraParams: string;
     };

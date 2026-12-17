@@ -59,6 +59,7 @@ export const defaultConfig: AppConfig = {
     model: '',
     voice: '',
     speed: 1.0,
+    volume: 50,
     extraParams: '',
   },
   yomikoReplaceNewline: false,

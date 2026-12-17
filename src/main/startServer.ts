@@ -1368,11 +1368,8 @@ const speakVoicevoxChunked = (msg: string, gen: number) =>
     (buf) => voiceVox.playWav(buf),
   );
 
-/** 読み上げの音量 (0〜100)。-1 (棒読みちゃん側の設定に従う) など範囲外は audio 要素で使える値に寄せる */
-const getYomikoVolume = () => {
-  const v = globalThis.config?.bouyomiVolume ?? 50;
-  return v < 0 ? 100 : Math.min(100, v);
-};
+/** audio 要素で使える音量 (0〜100) に寄せる。旧設定で音量が無い時は 50 */
+const clampVolume = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50);
 
 /** OpenAI 互換 TTS の分割読み上げ */
 const speakOpenAiTtsChunked = (msg: string, gen: number) =>
@@ -1381,7 +1378,8 @@ const speakOpenAiTtsChunked = (msg: string, gen: number) =>
     msg,
     gen,
     (chunk) => openAiTts.synthesize(globalThis.config.openaiTts, chunk),
-    (buf) => globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: getYomikoVolume(), deviceId: undefined }),
+    (buf) =>
+      globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: clampVolume(globalThis.config.openaiTts?.volume), deviceId: undefined }),
   );
 
 /**
@@ -1510,8 +1508,7 @@ ipcMain.handle(electronEvent.TEST_OPENAI_TTS, async (_event, cfg: (typeof global
   const started = Date.now();
   const result = await openAiTts.request(cfg, 'これは読み上げのテストです。');
   if (!result.ok) return { ok: false, message: result.message };
-  const v = volume < 0 ? 100 : Math.min(100, volume);
-  globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: result.audio, volume: v, deviceId: undefined });
+  globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: result.audio, volume: clampVolume(volume), deviceId: undefined });
   return { ok: true, message: `合成できました (${((Date.now() - started) / 1000).toFixed(1)} 秒)` };
 });
 

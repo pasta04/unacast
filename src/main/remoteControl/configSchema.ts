@@ -160,7 +160,12 @@ export const configSchema = {
   typeYomikoStt: { type: 'string', enum: YOMIKO_TYPES, description: '音声認識のコメントの読み子 (値は typeYomiko と同じ)' },
   tamiyasuPath: { type: 'string', description: '民安★Talk の実行ファイルのパス' },
   bouyomiPort: { ...PORT, description: '棒読みちゃんの待ち受けポート' },
-  bouyomiVolume: { type: 'number', min: -1, max: 100, description: '読み上げの音量 (0〜100。-1 は棒読みちゃん側の設定に従う)。棒読みちゃん・VOICEVOX・OpenAI 互換 TTS に効く' },
+  bouyomiVolume: {
+    type: 'number',
+    min: -1,
+    max: 100,
+    description: '読み上げの音量 (0〜100。-1 は棒読みちゃん側の設定に従う)。棒読みちゃん・VOICEVOX に効く (OpenAI 互換 TTS は openaiTts.volume)',
+  },
   voicevox: {
     type: 'object',
     description: 'VOICEVOX の設定',
@@ -182,6 +187,7 @@ export const configSchema = {
       model: { type: 'string', description: 'モデル名。空なら irodori-tts' },
       voice: { type: 'string', description: '声 (voice)。Irodori-TTS-Server では voices フォルダの音声のファイル名 (拡張子なし)。空ならサーバーの既定の声' },
       speed: { type: 'number', min: 0.25, max: 4, description: '話す速さ (1.0 が標準)' },
+      volume: { type: 'number', min: 0, max: 100, description: '読み上げの音量 (0〜100)。棒読みちゃん・VOICEVOX の bouyomiVolume とは別' },
       extraParams: {
         type: 'string',
         description: 'リクエストに足す追加パラメータ (JSON オブジェクトの文字列)。例: {"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}',
