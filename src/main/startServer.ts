@@ -25,6 +25,7 @@ import getRes, { getRes as getBbsResponse, getThreadList, threadUrlToBoardInfo }
 import { CommentItem, ImageItem } from './youtube-chat/parser';
 import bouyomiChan from './bouyomi-chan';
 import VoiceVoxClient, { type VoiceVoxMode } from './voicevox';
+import OpenAiTtsClient from './openaiTts';
 import { spawn } from 'child_process';
 import { electronEvent, StartServerResult } from './const';
 import NiconamaComment from './niconama';
@@ -131,8 +132,17 @@ const getBouyomi = (): bouyomiChan | undefined => {
   return bouyomi;
 };
 
+/**
+ * 読み上げ音量 (bouyomiVolume: -1〜100) を、unacast 内で鳴らす読み子 (VOICEVOX・OpenAI 互換 TTS) の音量 (0〜100) にする。
+ * -1 (棒読みちゃん側の設定に従う) は、従う先が無いので 100 にする
+ */
+const audioVolumeOf = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? (v < 0 ? 100 : Math.min(100, v)) : 50);
+
 /** VoiceVoxインスタンス */
 let voiceVox: VoiceVoxClient;
+
+/** OpenAI 互換 TTS の読み子。設定は読み上げのたびに globalThis.config から読む */
+const openAiTts = new OpenAiTtsClient();
 
 /** スレッド定期取得実行するか */
 let threadIntervalEvent = false;
@@ -195,7 +205,7 @@ export const getVoiceVoxSpeakers = async (cfg: Pick<(typeof globalThis)['config'
     const loading = loadVoiceVox(cfg.voicevox);
     // loadVoiceVox は話者と音量を設定しないので、ここで合わせる (サーバー起動中なら次の読み上げから使われる)
     voiceVox.speaker = cfg.voicevox.speakerAndStyle;
-    voiceVox.volume = cfg.bouyomiVolume;
+    voiceVox.volume = audioVolumeOf(cfg.bouyomiVolume);
     await loading;
   }
   return voiceVox.speakers.map((speaker) => ({ speaker: speaker.name, styles: speaker.styles.map((style) => style.name) }));
@@ -275,7 +285,7 @@ ipcMain.on(electronEvent.APPLY_CONFIG, async (event: any, config: (typeof global
   }
   if (voiceVox) {
     voiceVox.speaker = config.voicevox?.speakerAndStyle || '';
-    voiceVox.volume = config.bouyomiVolume;
+    voiceVox.volume = audioVolumeOf(config.bouyomiVolume);
   }
   // 読み子を棒読みちゃんに切り替えた時やポートを変えた時も、次の読み上げから今の設定で送る (getBouyomi)
   if (bouyomi) bouyomi.setVolume(config.bouyomiVolume);
@@ -622,13 +632,13 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
           path: config.voicevox.path,
           engineUrl: config.voicevox.engineUrl,
           speaker: config.voicevox.speakerAndStyle,
-          volume: config.bouyomiVolume,
+          volume: audioVolumeOf(config.bouyomiVolume),
         });
         // DLL が読めない場合はエンジン HTTP API へのフォールバックを試す
         await voiceVox.init();
       } else {
         voiceVox.speaker = config.voicevox.speakerAndStyle;
-        voiceVox.volume = config.bouyomiVolume;
+        voiceVox.volume = audioVolumeOf(config.bouyomiVolume);
       }
     }
   }
@@ -693,12 +703,15 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
  */
 ipcMain.handle(electronEvent.START_SERVER, (_event, config: (typeof globalThis)['config']): Promise<StartServerResult> => runServerLifecycle(() => startServer(config)));
 
-ipcMain.on(electronEvent.COMMENT_TEST, async (event: any, config: (typeof globalThis)['config']) => {
+ipcMain.on(electronEvent.COMMENT_TEST, async (event: any, config: (typeof globalThis)['config'], test?: CommentTestOptions) => {
   globalThis.config = config;
-  return commentTest();
+  return commentTest(test);
 });
 
-const commentTest = async () => {
+/** テストのコメントの名前と本文。空ならいつもの名前と、決まった文からランダムに選んだ本文 */
+export type CommentTestOptions = { name?: string; text?: string };
+
+const commentTest = async (test?: CommentTestOptions) => {
   // コメントテスト
   try {
     const textList = [
@@ -707,11 +720,12 @@ const commentTest = async () => {
       'おめーらいつまで経っても<br/>ピアキャストかよ',
       "Hello everyone!<br/>I'm Unacast<br/><br/>Yes.",
     ];
-    const text = textList[Math.floor(Math.random() * textList.length)];
+    // 入力された本文は HTML として扱わず、改行だけ <br/> にする (普段のコメントと同じ形)
+    const text = test?.text?.trim() ? escapeHtml(test.text.trim()).replace(/\r?\n/g, '<br/>') : textList[Math.floor(Math.random() * textList.length)];
     sendDom([
       {
         id: '100',
-        name: 'ななしさん',
+        name: test?.name?.trim() ? escapeHtml(test.name.trim()) : 'ななしさん',
         text: text,
         imgUrl: '/img/unacast.png',
         type: 'comment',
@@ -1354,22 +1368,83 @@ let speechGeneration = 0;
  * 再生自体は renderer の audio 要素なので途切れない)。エンジン HTTP API 接続の場合は非同期。
  * 将来課題: FFI 合成の worker_threads 化。
  */
-const speakVoicevoxChunked = async (msg: string, gen: number) => {
+const speakVoicevoxChunked = (msg: string, gen: number) =>
+  speakChunked(
+    'voicevox',
+    msg,
+    gen,
+    // プレフィックスは先頭チャンクのみ
+    async (chunk, isFirst) => {
+      const buf = await voiceVox.synthesize(chunk, isFirst);
+      if (buf) clearYomikoError('voicevox');
+      else notifyYomikoError('voicevox', 'VOICE VOXで読み上げられませんでした。詳しくはログを確かめてください。');
+      return buf;
+    },
+    (buf) => voiceVox.playWav(buf),
+  );
+
+/**
+ * 読み上げに失敗した時に、チャットウィンドウへ知らせる。
+ * 同じ読み子で同じ失敗が続く間は 1 回だけ知らせ、読み上げに成功したら (clearYomikoError) また知らせるようにする
+ */
+const notifiedYomikoErrors = new Map<string, string>();
+const notifyYomikoError = (yomiko: string, message: string) => {
+  if (notifiedYomikoErrors.get(yomiko) === message) return;
+  notifiedYomikoErrors.set(yomiko, message);
+  log.warn(`[playYomiko] 読み上げに失敗 (${yomiko}): ${message}`);
+  sendDomForChatWindow([{ name: 'unacastより', imgUrl: '/img/unacast.png', text: escapeHtml(message), type: 'comment', from: 'system' }]);
+};
+const clearYomikoError = (yomiko: string) => notifiedYomikoErrors.delete(yomiko);
+
+/** OpenAI 互換 TTS の分割読み上げ */
+const speakOpenAiTtsChunked = (msg: string, gen: number) =>
+  speakChunked(
+    'openaiTts',
+    msg,
+    gen,
+    async (chunk) => {
+      const result = await openAiTts.request(globalThis.config.openaiTts, chunk);
+      if (result.ok) {
+        clearYomikoError('openaiTts');
+        return result.audio;
+      }
+      // 中断 (読み上げ中断ボタンや次の発話) は失敗として知らせない
+      if (!result.canceled) notifyYomikoError('openaiTts', `OpenAI互換TTSで読み上げられませんでした。${result.message}`);
+      return null;
+    },
+    (buf) =>
+      globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: audioVolumeOf(globalThis.config.bouyomiVolume), deviceId: undefined }),
+  );
+
+/**
+ * 分割読み上げの共通部分。先頭チャンクの再生中に次のチャンクを合成する。
+ * 再生は renderer の audio 要素で行い、再生完了 (SPEAKING_END) で isSpeaking が false になる。
+ */
+const speakChunked = async (
+  label: string,
+  msg: string,
+  gen: number,
+  synthesize: (chunk: string, isFirst: boolean) => Promise<Uint8Array | null>,
+  play: (buf: Uint8Array) => void,
+) => {
   const chunks = splitYomikoText(msg);
-  if (chunks.length > 1) log.info(`[playYomiko] voicevox 分割読み上げ (${chunks.length}チャンク)`);
-  // 先頭チャンクを合成 (プレフィックスは先頭のみ)
-  let next = await voiceVox.synthesize(chunks[0], true);
+  if (chunks.length === 0) {
+    isSpeaking = false;
+    return;
+  }
+  if (chunks.length > 1) log.info(`[playYomiko] ${label} 分割読み上げ (${chunks.length}チャンク)`);
+  let next = await synthesize(chunks[0], true);
   for (let i = 0; i < chunks.length; i++) {
     if (gen !== speechGeneration) return; // 新しい発話に中断された (isSpeaking は新しい発話の所有物なので触らない)
     const buf = next;
     next = null;
     if (buf) {
       isSpeaking = true;
-      voiceVox.playWav(buf);
+      play(buf);
     }
     // 再生中に次のチャンクを合成しておく
     if (i + 1 < chunks.length) {
-      next = await voiceVox.synthesize(chunks[i + 1], false);
+      next = await synthesize(chunks[i + 1], false);
     }
     if (buf) {
       // このチャンクの再生完了 (SPEAKING_END) または中断を待つ。
@@ -1404,6 +1479,12 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
         if (voiceVox) voiceVox.abort();
         break;
       }
+      case 'openaiTts': {
+        // 再生中の音声を止め、合成中のリクエストを打ち切る
+        openAiTts.abort();
+        globalThis.electron.mainWindow.webContents.send(electronEvent.ABORT_WAV);
+        break;
+      }
     }
   }
   isSpeaking = true;
@@ -1428,14 +1509,18 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
       break;
     }
     case 'voicevox': {
-      if (voiceVox) {
-        // 分割読み上げ (全チャンクの再生完了まで待つので、末尾の while は使わない)
-        await speakVoicevoxChunked(msg, gen);
-        return;
-      } else {
+      if (!voiceVox?.available) {
+        notifyYomikoError('voicevox', 'VOICE VOXにつながっていないため、読み上げられませんでした。VOICE VOXの設定を確かめてください。');
         isSpeaking = false;
+        break;
       }
-      break;
+      // 分割読み上げ (全チャンクの再生完了まで待つので、末尾の while は使わない)
+      await speakVoicevoxChunked(msg, gen);
+      return;
+    }
+    case 'openaiTts': {
+      await speakOpenAiTtsChunked(msg, gen);
+      return;
     }
     default:
       isSpeaking = false;
@@ -1448,6 +1533,11 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
   // log.info('[playYomiko] end');
 };
 ipcMain.on(electronEvent.SPEAKING_END, () => (isSpeaking = false));
+
+/** OpenAI 互換 TTS の声の一覧 (設定画面と MCP から) */
+export const listOpenAiTtsVoices = (cfg: (typeof globalThis)['config']['openaiTts']) => openAiTts.listVoices(cfg);
+
+ipcMain.handle(electronEvent.LIST_OPENAI_TTS_VOICES, (_event, cfg: (typeof globalThis)['config']['openaiTts']) => listOpenAiTtsVoices(cfg));
 
 /**
  * 民安★Talk に文章を渡す (vrx.exe "文章")。民安★Talk は常駐アプリで、起動したプロセスは渡したらすぐ終わる。
@@ -1473,6 +1563,7 @@ let currentYomikoType: typeof config.typeYomiko = 'none';
 /**
  * 読み上げ中断ボタン (#77) で呼ばれる。読み子の発話を止め、playYomiko の待ちを打ち切る。
  * - VOICEVOX: 再生を止め、世代を進めて残りの分割チャンクを捨てる
+ * - OpenAI 互換 TTS: VOICEVOX と同じく再生を止め、合成中のリクエストも打ち切る
  * - 棒読みちゃん: 今読んでいる 1 件をスキップさせる
  * - 民安★Talk: 短い文章を送って割り込む (民安★Talk の「ただちに再生」が有効な場合に今の読み上げが止まる)
  */
@@ -1481,6 +1572,10 @@ setSpeechStopHandler(() => {
   switch (currentYomikoType) {
     case 'voicevox':
       voiceVox?.abort();
+      break;
+    case 'openaiTts':
+      openAiTts.abort();
+      globalThis.electron.mainWindow.webContents.send(electronEvent.ABORT_WAV);
       break;
     case 'bouyomi':
       getBouyomi()?.skip();

@@ -43,6 +43,28 @@ export const SectionPanel: React.FC<SectionProps> = ({ title, help, children }) 
   </Paper>
 );
 
+type SubPanelProps = {
+  title: string;
+  /** 見出し横の ? ボタンで開く詳細説明 */
+  help?: React.ReactNode;
+  children: React.ReactNode;
+};
+
+/**
+ * セクション内の小区分。見出しの帯と枠で、ほかの区分との境目をはっきりさせる。
+ */
+export const SubPanel: React.FC<SubPanelProps> = ({ title, help, children }) => (
+  <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, mt: 1, overflow: 'hidden' }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1.5, py: 0.25, minHeight: 36, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 'bold' }}>
+        {title}
+      </Typography>
+      {help && <HelpPopover>{help}</HelpPopover>}
+    </Box>
+    <Box sx={{ px: 1.5, py: 1 }}>{children}</Box>
+  </Box>
+);
+
 type LabeledProps = {
   prefix?: string;
   suffix?: string;

@@ -54,6 +54,13 @@ export const defaultConfig: AppConfig = {
     engineUrl: '',
     speakerAndStyle: '',
   },
+  openaiTts: {
+    url: '',
+    model: '',
+    voice: '',
+    speed: 1.0,
+    extraParams: '',
+  },
   yomikoReplaceNewline: false,
   yomikoSkipResNumbers: '',
   yomikoOmit: {
@@ -119,6 +126,7 @@ export const loadConfigFromStorage = (): AppConfig => {
       // トップレベルの浅いマージだけだと、後から増えたネストのキー (engineUrl 等) が
       // 旧保存データで欠けたままになるため、ネストしたオブジェクトは既定値で補完する
       voicevox: { ...defaultConfig.voicevox, ...stored.voicevox },
+      openaiTts: { ...defaultConfig.openaiTts, ...stored.openaiTts },
       yomikoOmit: { ...defaultConfig.yomikoOmit, ...stored.yomikoOmit },
     };
   } catch {

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Box, Button, Link, TextField, Typography } from '@mui/material';
+import { Box, Button, ButtonGroup, Dialog, DialogActions, DialogContent, DialogTitle, Link, Menu, MenuItem, TextField, Typography } from '@mui/material';
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import electron from 'electron';
 import { useAppStore } from './store';
 import { SpeechStopButton } from './SpeechStopButton';
@@ -9,6 +10,72 @@ import { startServer } from './serverActions';
 const intOrZero = (raw: string) => {
   const v = parseInt(raw, 10);
   return Number.isNaN(v) ? 0 : v;
+};
+
+/**
+ * 「テスト」ボタン。押すとテストのコメントを流す (表示・着信音・読み上げの確認)。
+ * ▼ から「文を指定してテスト」を選ぶと、名前と本文を入れて流せる (読み方や辞書の確かめ用)
+ */
+const CommentTestButton: React.FC = () => {
+  const [menuAnchor, setMenuAnchor] = React.useState<HTMLElement | null>(null);
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  // 前に入れた名前・本文は、もう一度開いた時にも残しておく (同じ文で読み比べやすいように)
+  const [name, setName] = React.useState('');
+  const [text, setText] = React.useState('');
+
+  // 閉じずに続けて流せるようにする (文を直しながら読み比べられるように)
+  const handleTest = () => {
+    sendCommentTest(useAppStore.getState().config, { name, text });
+  };
+
+  return (
+    <>
+      <ButtonGroup variant="outlined" sx={{ ml: 1 }}>
+        <Button onClick={() => sendCommentTest(useAppStore.getState().config)}>テスト</Button>
+        <Button size="small" aria-label="テストの種類を選ぶ" onClick={(e) => setMenuAnchor(e.currentTarget)} sx={{ px: 0, minWidth: 24 }}>
+          <ArrowDropDownIcon fontSize="small" />
+        </Button>
+      </ButtonGroup>
+      <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+        <MenuItem
+          onClick={() => {
+            setMenuAnchor(null);
+            setDialogOpen(true);
+          }}
+        >
+          文を指定してテスト…
+        </MenuItem>
+      </Menu>
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>文を指定してテスト</DialogTitle>
+        <DialogContent>
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+            名前
+          </Typography>
+          <TextField fullWidth size="small" placeholder="ななしさん" value={name} onChange={(e) => setName(e.target.value)} />
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mt: 1.5 }}>
+            本文
+          </Typography>
+          <TextField
+            fullWidth
+            size="small"
+            multiline
+            minRows={3}
+            placeholder="空の場合は、決まった文からランダムに選びます"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            autoFocus
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogOpen(false)}>閉じる</Button>
+          <Button variant="contained" onClick={handleTest}>
+            テスト
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
 };
 
 export const HeaderBar: React.FC = () => {
@@ -40,10 +107,6 @@ export const HeaderBar: React.FC = () => {
     setConfirmStopOpen(true);
   };
 
-  const handleTest = () => {
-    sendCommentTest(useAppStore.getState().config);
-  };
-
   const serverUrl = `http://localhost:${config.port}`;
 
   return (
@@ -62,9 +125,7 @@ export const HeaderBar: React.FC = () => {
         <Button variant="contained" color="primary" disabled={!isServerRunning} onClick={handleStop}>
           停止
         </Button>
-        <Button variant="outlined" sx={{ ml: 1 }} onClick={handleTest}>
-          テスト
-        </Button>
+        <CommentTestButton />
         <SpeechStopButton />
         {!isServerRunning ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 1 }}>

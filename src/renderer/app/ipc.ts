@@ -312,9 +312,14 @@ export const invokeStartServer = (config: AppConfig): Promise<StartServerResult>
 /** サーバー停止。待ち受けを閉じ終えてから resolve する */
 export const invokeStopServer = (): Promise<void> => ipcRenderer.invoke(electronEvent.STOP_SERVER);
 
-export const sendCommentTest = (config: AppConfig) => {
-  ipcRenderer.send(electronEvent.COMMENT_TEST, config);
+/** テストのコメントを流す。名前・本文が空なら、いつもの名前と決まった文からランダムに選んだ本文 */
+export const sendCommentTest = (config: AppConfig, test?: { name?: string; text?: string }) => {
+  ipcRenderer.send(electronEvent.COMMENT_TEST, config, test);
 };
+
+/** OpenAI 互換 TTS の声の一覧を取得 */
+export const invokeListOpenAiTtsVoices = (openaiTts: AppConfig['openaiTts']): Promise<{ ok: true; voices: string[] } | { ok: false; message: string }> =>
+  ipcRenderer.invoke(electronEvent.LIST_OPENAI_TTS_VOICES, openaiTts);
 
 export const sendLoadVoicevox = (voicevox: AppConfig['voicevox']) => {
   ipcRenderer.send(electronEvent.LOAD_VOICEVOX, voicevox);

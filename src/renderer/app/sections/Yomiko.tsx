@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -20,11 +21,14 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { useAppStore } from '../store';
 import type { AppConfig } from '../config';
-import { SectionPanel, Caption, StatusDot, getStatusColor, HelpPopover } from './common';
+import { SectionPanel, SubPanel, StatusDot, getStatusColor, HelpPopover } from './common';
 import { findUnknownPlaceholders } from '../../../main/yomikoTemplate';
 import { parseResNumberList } from '../../../main/speechText';
+import { parseExtraParams } from '../../../main/openaiTts/params';
+import { invokeListOpenAiTtsVoices } from '../ipc';
 
 type YomikoType = AppConfig['typeYomiko'];
 
@@ -33,6 +37,7 @@ const yomikoOptions: { value: YomikoType; label: string }[] = [
   { value: 'tamiyasu', label: '民安★Talk' },
   { value: 'bouyomi', label: '棒読みちゃん' },
   { value: 'voicevox', label: 'VOICE VOX' },
+  { value: 'openaiTts', label: 'OpenAI互換TTS' },
 ];
 
 /** テンプレートのソース別設定の行定義。anonymous=true のソースだけ匿名用テンプレートを持てる */
@@ -269,6 +274,196 @@ const YomikoDictionaryDialog: React.FC = () => {
   );
 };
 
+/** URL の入力が止まってから声の一覧を取り直すまでの時間 */
+const VOICES_RELOAD_DELAY_MS = 1000;
+
+/** OpenAI 互換 TTS (Irodori-TTS-Server など) の設定 */
+const OpenAiTtsSettings: React.FC = () => {
+  const config = useAppStore((s) => s.config);
+  const setConfig = useAppStore((s) => s.setConfig);
+  const tts = config.openaiTts;
+  const setTts = (patch: Partial<AppConfig['openaiTts']>) => setConfig('openaiTts', { ...tts, ...patch });
+  const extraError = parseExtraParams(tts.extraParams).error;
+  /** サーバーから取得した声の一覧。null は未取得 */
+  const [voices, setVoices] = React.useState<string[] | null>(null);
+  const [voicesLoading, setVoicesLoading] = React.useState(false);
+  const [voicesError, setVoicesError] = React.useState('');
+
+  /** 最後に始めた取得の番号。URL を続けて変えた時などに、古い取得の結果で上書きしないために使う */
+  const voicesRequestId = React.useRef(0);
+
+  const loadVoices = async () => {
+    const id = ++voicesRequestId.current;
+    setVoicesLoading(true);
+    try {
+      const result = await invokeListOpenAiTtsVoices(useAppStore.getState().config.openaiTts);
+      if (id !== voicesRequestId.current) return;
+      if (result.ok) {
+        setVoices(result.voices);
+        setVoicesError('');
+      } else {
+        setVoices(null);
+        setVoicesError(result.message);
+      }
+    } catch (e) {
+      if (id !== voicesRequestId.current) return;
+      setVoices(null);
+      setVoicesError(String(e));
+    } finally {
+      if (id === voicesRequestId.current) setVoicesLoading(false);
+    }
+  };
+
+  // 読み子に使っている時だけ、画面を開いた時に一覧を取りに行く (サーバーを使っていない人に毎回失敗を見せない)
+  const inUse = config.typeYomiko === 'openaiTts' || config.typeYomikoStt === 'openaiTts';
+  React.useEffect(() => {
+    if (inUse) loadVoices();
+  }, [inUse]);
+
+  // URL を変えたら、前のサーバーの一覧とエラーを消し、入力が止まってから新しい URL で取り直す
+  const isFirstUrl = React.useRef(true);
+  React.useEffect(() => {
+    if (isFirstUrl.current) {
+      // 画面を開いた時の取得は上で行う
+      isFirstUrl.current = false;
+      return;
+    }
+    voicesRequestId.current++; // 取得中の古い URL の結果は捨てる
+    setVoices(null);
+    setVoicesError('');
+    // 待っている間も「取得中」と出す
+    setVoicesLoading(true);
+    const timer = setTimeout(loadVoices, VOICES_RELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [tts.url]);
+
+  return (
+    <SubPanel title="OpenAI互換TTS">
+      <Box sx={{ maxWidth: 600 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+            サーバーURL
+          </Typography>
+          <HelpPopover>
+            OpenAI の音声合成API (POST /v1/audio/speech) と同じ形のサーバーにつなぎます。
+            <br />
+            Irodori-TTS-Server を使う場合は、先にサーバーを起動しておいてください (既定のポートは 8088)。
+            <br />
+            <br />
+            <code>/v1/audio/speech</code> は省略できます。
+            <br />
+            <br />
+            空の場合は http://127.0.0.1:8088 (Irodori-TTS-Server の既定) に接続します。
+          </HelpPopover>
+        </Box>
+        <TextField fullWidth size="small" value={tts.url} placeholder="http://127.0.0.1:8088" onChange={(e) => setTts({ url: e.target.value })} />
+        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <Box sx={{ flex: 1 }}>
+            {/* 隣の「声」の見出しと高さをそろえて、入力欄の位置を合わせる */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 34 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+                モデル
+              </Typography>
+              <HelpPopover>
+                リクエストの <code>model</code> に渡すモデル名です。
+                <br />
+                <br />
+                空の場合は irodori-tts (Irodori-TTS-Server の既定) を使います。
+              </HelpPopover>
+            </Box>
+            <TextField fullWidth size="small" value={tts.model} placeholder="irodori-tts" onChange={(e) => setTts({ model: e.target.value })} />
+          </Box>
+          <Box sx={{ flex: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 34 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+                声 (voice)
+              </Typography>
+              <HelpPopover>
+                サーバーから取得した一覧から選べます。一覧に無い名前も直接入力できます。
+                <br />
+                <br />
+                Irodori-TTS-Server では、voices フォルダに置いた参照音声のファイル名 (拡張子なし) と、voices.json でまとめた声が並びます。
+                <br />
+                <code>none</code> は参照音声を使わない指定で、追加パラメータの <code>voice_caption</code> で声を文章で決めます。
+                <br />
+                <br />
+                空の場合はサーバーの既定の声になります。
+              </HelpPopover>
+              <IconButton size="small" aria-label="声の一覧を取得" title="声の一覧を取得" onClick={loadVoices} disabled={voicesLoading} sx={{ ml: 'auto' }}>
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </Box>
+            <Autocomplete
+              freeSolo
+              size="small"
+              // Autocomplete は入力欄の余白を独自に持つため、テーマの TextField (隣の「モデル」) と高さ・文字の位置をそろえる
+              sx={{
+                '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall': { paddingTop: 0, paddingBottom: 0, paddingLeft: 0 },
+                '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input': { paddingTop: '5px', paddingBottom: '5px', paddingLeft: '14px' },
+              }}
+              options={voices ?? []}
+              value={tts.voice || null}
+              inputValue={tts.voice}
+              onChange={(_, v) => setTts({ voice: v ?? '' })}
+              onInputChange={(_, v) => setTts({ voice: v })}
+              onOpen={() => {
+                if (voices === null && !voicesLoading) loadVoices();
+              }}
+              loading={voicesLoading}
+              loadingText="取得中…"
+              noOptionsText="一致する声がありません"
+              renderOption={(props, option) => (
+                <li {...props} key={option}>
+                  {option === 'none' ? 'none (参照音声なし・声を文章で指定)' : option}
+                </li>
+              )}
+              renderInput={(params) => <TextField {...params} placeholder="(サーバーの既定)" />}
+            />
+            <Typography variant="caption" color={voicesError ? 'error' : 'text.secondary'} sx={{ display: 'block', wordBreak: 'break-all' }}>
+              {voicesLoading ? '声の一覧を取得中…' : voicesError ? voicesError : voices ? `(全${voices.length}件)` : ''}
+            </Typography>
+          </Box>
+        </Box>
+        <Box sx={{ mt: 1 }}>
+          <Typography variant="body2">
+            速さ <strong>{tts.speed.toFixed(2)}</strong>
+          </Typography>
+          <Slider min={0.5} max={2} step={0.05} value={tts.speed} onChange={(_, v) => setTts({ speed: Number(v) })} sx={{ maxWidth: 480 }} />
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+            追加パラメータ (JSON)
+          </Typography>
+          <HelpPopover>
+            リクエストに足すパラメータを JSON で書きます。サーバー独自のオプションに使います。
+            <br />
+            <br />
+            <strong>Irodori-TTS-Server の例 (話し方の指定):</strong>
+            <br />
+            <code>{'{"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}'}</code>
+            <br />
+            <br />
+            <strong>参照音声なしで声を文章で指定する例:</strong>
+            <br />
+            <code>{'{"voice": "none", "irodori": {"voice_caption": "落ち着いた低めの女性の声。"}}'}</code>
+          </HelpPopover>
+        </Box>
+        <TextField
+          fullWidth
+          size="small"
+          multiline
+          minRows={2}
+          value={tts.extraParams}
+          placeholder='{"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}'
+          error={!!extraError}
+          helperText={extraError || undefined}
+          onChange={(e) => setTts({ extraParams: e.target.value })}
+        />
+      </Box>
+    </SubPanel>
+  );
+};
+
 export const Yomiko: React.FC = () => {
   const config = useAppStore((s) => s.config);
   const setConfig = useAppStore((s) => s.setConfig);
@@ -278,253 +473,269 @@ export const Yomiko: React.FC = () => {
   const setYomikoTemplateDialogOpen = useAppStore((s) => s.setYomikoTemplateDialogOpen);
 
   return (
-    <SectionPanel title="読み子設定" help={<Box>民安★Talk：読み上げ中断機能を効かせたい場合は、設定の「ただちに再生」をオンにしてください。</Box>}>
-      <FormControl sx={{ display: 'block', mb: 1 }}>
-        <FormLabel>読み子の種類</FormLabel>
-        <RadioGroup row value={config.typeYomiko} onChange={(_, v) => setConfig('typeYomiko', v as YomikoType)}>
-          {yomikoOptions.map((opt) => (
-            <FormControlLabel key={opt.value} value={opt.value} control={<Radio size="small" />} label={opt.label} />
-          ))}
-        </RadioGroup>
-      </FormControl>
+    <SectionPanel title="読み子設定">
+      <SubPanel title="使用する読み子">
+        <FormControl sx={{ display: 'block', mb: 1 }}>
+          <FormLabel>読み子の種類</FormLabel>
+          <RadioGroup row value={config.typeYomiko} onChange={(_, v) => setConfig('typeYomiko', v as YomikoType)}>
+            {yomikoOptions.map((opt) => (
+              <FormControlLabel key={opt.value} value={opt.value} control={<Radio size="small" />} label={opt.label} />
+            ))}
+          </RadioGroup>
+        </FormControl>
 
-      <FormControl sx={{ display: 'block', mb: 1 }}>
-        <FormLabel>音声認識テキスト読み子の種類</FormLabel>
-        <RadioGroup row value={config.typeYomikoStt} onChange={(_, v) => setConfig('typeYomikoStt', v as AppConfig['typeYomikoStt'])}>
-          {yomikoOptions.map((opt) => (
-            <FormControlLabel key={opt.value} value={opt.value} control={<Radio size="small" />} label={opt.label} />
-          ))}
-        </RadioGroup>
-      </FormControl>
+        <FormControl sx={{ display: 'block', mb: 1 }}>
+          <FormLabel>音声認識テキスト読み子の種類</FormLabel>
+          <RadioGroup row value={config.typeYomikoStt} onChange={(_, v) => setConfig('typeYomikoStt', v as AppConfig['typeYomikoStt'])}>
+            {yomikoOptions.map((opt) => (
+              <FormControlLabel key={opt.value} value={opt.value} control={<Radio size="small" />} label={opt.label} />
+            ))}
+          </RadioGroup>
+        </FormControl>
+      </SubPanel>
 
-      <Box sx={{ mb: 1, maxWidth: 600 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-          民安★Talkのファイルパス
-        </Typography>
-        <TextField fullWidth size="small" value={config.tamiyasuPath} placeholder="C:\\hogehoge\\fugafuga\\vrx.exe" onChange={(e) => setConfig('tamiyasuPath', e.target.value)} />
-      </Box>
-
-      <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mt: 1 }}>
-        棒読みちゃん設定
-      </Typography>
-      <Box sx={{ maxWidth: 600 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-          待ち受けポート
-        </Typography>
-        <TextField
-          size="small"
-          value={String(config.bouyomiPort)}
-          onChange={(e) => {
-            const v = parseInt(e.target.value, 10);
-            setConfig('bouyomiPort', Number.isNaN(v) ? 0 : v);
-          }}
-        />
-      </Box>
-      <Box sx={{ mt: 1 }}>
+      <SubPanel
+        title="読み上げ音量"
+        help={
+          <>
+            棒読みちゃん・VOICE VOX・OpenAI互換TTS で共通の音量です。
+            <br />
+            <br />
+            -1 は棒読みちゃん側の設定に従います。VOICE VOX・OpenAI互換TTS では 100 として扱います。
+            <br />
+            民安★Talk には効きません。
+          </>
+        }
+      >
         <Typography variant="body2">
           音量 <strong>{config.bouyomiVolume}</strong>
         </Typography>
         <Slider min={-1} max={100} value={config.bouyomiVolume} onChange={(_, v) => setConfig('bouyomiVolume', Number(v))} sx={{ maxWidth: 480 }} />
-      </Box>
-      <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mt: 1 }}>
-        VOICE VOX設定
-      </Typography>
-      <Box sx={{ maxWidth: 600 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-            インストールパス
-          </Typography>
-          <HelpPopover>
-            VOICE VOXがインストールされているフォルダを指定します。空の場合は既定のインストール先を調べます。
-            <br />
-            <br />
-            <strong>例:</strong>
-            <br />
-            <code>{'C:\\Program Files\\VOICEVOX'}</code>
-            <br />
-            <code>{'C:\\Users\\(ユーザー名)\\AppData\\Local\\Programs\\VOICEVOX'}</code>
-            <br />
-            ※フォルダ内の vv-engine は自動で探索されるため、指定はVOICEVOXフォルダまでで大丈夫です。
-          </HelpPopover>
-        </Box>
-        <Caption>空の場合は既定のインストール先を調べます。</Caption>
-        <TextField
-          fullWidth
-          size="small"
-          value={config.voicevox.path}
-          placeholder="C:\Users\(ユーザー名)\AppData\Local\Programs\VOICEVOX"
-          onChange={(e) => setConfig('voicevox', { ...config.voicevox, path: e.target.value })}
-        />
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-            エンジンURL
-          </Typography>
-          <HelpPopover>
-            VOICEVOXへの接続は、まずインストールパスから直接読み込みを試し、できない場合はここで指定したエンジンAPIに接続します。
-            <br />
-            <br />
-            <strong>エンジンAPI接続:</strong>
-            <br />
-            VOICEVOXアプリを起動しておく必要があります。空の場合は既定 (http://127.0.0.1:50021) に接続します。
-            <br />
-            <br />
-            <strong>互換エンジン:</strong>
-            <br />
-            AivisSpeech (http://127.0.0.1:10101) など、VOICEVOX互換APIを持つエンジンのURLも指定できます。
-          </HelpPopover>
-        </Box>
-        <Caption>空の場合は http://127.0.0.1:50021 に接続します。</Caption>
-        <TextField
-          fullWidth
-          size="small"
-          value={config.voicevox.engineUrl}
-          placeholder="http://127.0.0.1:50021"
-          onChange={(e) => setConfig('voicevox', { ...config.voicevox, engineUrl: e.target.value })}
-        />
-        <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mt: 1 }}>
-          話者
-        </Typography>
-        <TextField
-          select
-          size="small"
-          fullWidth
-          value={config.voicevox.speakerAndStyle}
-          onChange={(e) => setConfig('voicevox', { ...config.voicevox, speakerAndStyle: e.target.value })}
-        >
-          {speakers.length === 0 && (
-            <MenuItem value="" disabled>
-              （読み込み待ち）
-            </MenuItem>
-          )}
-          {speakers.map((opt) => (
-            <MenuItem key={opt.value} value={opt.value}>
-              {opt.label}
-            </MenuItem>
-          ))}
-        </TextField>
-        <Typography variant="caption" color="text.secondary">
-          <StatusDot color={getStatusColor(voicevoxStatus, config.typeYomiko === 'voicevox' || config.typeYomikoStt === 'voicevox')} />
-          status: {voicevoxStatus}
-        </Typography>
-      </Box>
+      </SubPanel>
 
-      <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mt: 1 }}>
-        その他の読み子設定
-      </Typography>
-      <FormControlLabel
-        control={<Checkbox checked={config.yomikoReplaceNewline} onChange={(e) => setConfig('yomikoReplaceNewline', e.target.checked)} size="small" />}
-        label="読み子に渡す時に改行削除"
-      />
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-        <FormControlLabel
-          control={<Checkbox checked={config.yomikoOmit.enable} onChange={(e) => setConfig('yomikoOmit', { ...config.yomikoOmit, enable: e.target.checked })} size="small" />}
-          label="長文の読み上げを省略する"
-        />
-        <HelpPopover>
-          読み上げるテキストが指定した文字数を超える場合、先頭だけを読んで「以下省略」と読み上げます。
-          <br />
-          <br />
-          文字数は、読み上げテンプレートの展開や読み上げ辞書の置き換えを行った後の、実際に読み子へ渡すテキスト全体で数えます。
-        </HelpPopover>
-      </Box>
-      {config.yomikoOmit.enable && (
-        <Box sx={{ ml: 4, mb: 1 }}>
+      <SubPanel title="民安★Talk" help={<Box>読み上げ中断機能を効かせたい場合は、民安★Talkの設定の「ただちに再生」をオンにしてください。</Box>}>
+        <Box sx={{ maxWidth: 600 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-            省略する文字数
+            ファイルパス
+          </Typography>
+          <TextField fullWidth size="small" value={config.tamiyasuPath} placeholder="C:\\hogehoge\\fugafuga\\vrx.exe" onChange={(e) => setConfig('tamiyasuPath', e.target.value)} />
+        </Box>
+      </SubPanel>
+
+      <SubPanel title="棒読みちゃん">
+        <Box sx={{ maxWidth: 600 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+            待ち受けポート
           </Typography>
           <TextField
             size="small"
-            value={String(config.yomikoOmit.maxLength)}
+            value={String(config.bouyomiPort)}
             onChange={(e) => {
               const v = parseInt(e.target.value, 10);
-              setConfig('yomikoOmit', { ...config.yomikoOmit, maxLength: Number.isNaN(v) ? 0 : v });
+              setConfig('bouyomiPort', Number.isNaN(v) ? 0 : v);
             }}
           />
         </Box>
-      )}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
-          読み上げをスキップするレス番号
-        </Typography>
-        <HelpPopover>
-          掲示板・jpnkn の指定したレス番号の読み上げをスキップします。
-          <br />
-          <br />
-          <strong>入力例:</strong>
-          <br />
-          <code>{'1, 1001'}</code> (カンマ区切りで複数指定)
-          <br />
-          <br />
-          <strong>注意事項:</strong>
-          <br />
-          チャットウィンドウ・配信画面への表示とレス着信音の動作には影響しません。
-        </HelpPopover>
-      </Box>
-      <Box sx={{ maxWidth: 300 }}>
-        <TextField
-          size="small"
-          fullWidth
-          value={config.yomikoSkipResNumbers}
-          placeholder="1, 1001"
-          error={!!validateSkipResNumbers(config.yomikoSkipResNumbers)}
-          helperText={validateSkipResNumbers(config.yomikoSkipResNumbers) || undefined}
-          onChange={(e) => setConfig('yomikoSkipResNumbers', e.target.value)}
-        />
-      </Box>
-      <Box sx={{ mt: 1 }}>
-        <Button variant="outlined" onClick={() => setDictionaryDialogOpen(true)}>
-          読み上げ辞書編集
-        </Button>
-      </Box>
+      </SubPanel>
 
-      <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 'bold' }}>
-          読み上げテンプレート
-        </Typography>
-        <HelpPopover>
-          読み上げに渡すテキストの形式を指定します。
-          <br />
-          <br />
-          <strong>プレースホルダ:</strong>
-          <br />
-          <code>{'{text}'}</code> 本文
-          <br />
-          <code>{'{name}'}</code> 名前
-          <br />
-          <code>{'{res}'}</code> レス番号・コメント番号
-          <br />
-          ※値が無いプレースホルダは空になります。
-          <br />
-          <br />
-          <strong>例:</strong>
-          <br />・<code>{'{name}さん、{text}'}</code>
-          <br />・<code>{'レス{res}番さん、{text}'}</code>
-          <br />
-          <br />
-          <strong>ソース別設定:</strong>
-          <br />
-          「ソース別に設定」で取得元ごとの上書きと、匿名コメント用テンプレートを指定できます。
-        </HelpPopover>
-      </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: 600 }}>
-        <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
-          既定
-        </Typography>
-        <TextField
-          size="small"
-          fullWidth
-          value={config.yomikoTemplate.default}
-          error={!!validateTemplate(config.yomikoTemplate.default)}
-          helperText={validateTemplate(config.yomikoTemplate.default) || undefined}
-          placeholder="{text}"
-          onChange={(e) => setConfig('yomikoTemplate', { ...config.yomikoTemplate, default: e.target.value })}
+      <SubPanel title="VOICE VOX">
+        <Box sx={{ maxWidth: 600 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+              インストールパス
+            </Typography>
+            <HelpPopover>
+              VOICE VOXがインストールされているフォルダを指定します。空の場合は既定のインストール先を調べます。
+              <br />
+              <br />
+              <strong>例:</strong>
+              <br />
+              <code>{'C:\\Program Files\\VOICEVOX'}</code>
+              <br />
+              <code>{'C:\\Users\\(ユーザー名)\\AppData\\Local\\Programs\\VOICEVOX'}</code>
+              <br />
+              ※フォルダ内の vv-engine は自動で探索されるため、指定はVOICEVOXフォルダまでで大丈夫です。
+            </HelpPopover>
+          </Box>
+          <TextField
+            fullWidth
+            size="small"
+            value={config.voicevox.path}
+            placeholder="C:\Users\(ユーザー名)\AppData\Local\Programs\VOICEVOX"
+            onChange={(e) => setConfig('voicevox', { ...config.voicevox, path: e.target.value })}
+          />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+              エンジンURL
+            </Typography>
+            <HelpPopover>
+              VOICEVOXへの接続は、まずインストールパスから直接読み込みを試し、できない場合はここで指定したエンジンAPIに接続します。
+              <br />
+              <br />
+              <strong>エンジンAPI接続:</strong>
+              <br />
+              VOICEVOXアプリを起動しておく必要があります。空の場合は既定 (http://127.0.0.1:50021) に接続します。
+              <br />
+              <br />
+              <strong>互換エンジン:</strong>
+              <br />
+              AivisSpeech (http://127.0.0.1:10101) など、VOICEVOX互換APIを持つエンジンのURLも指定できます。
+            </HelpPopover>
+          </Box>
+          <TextField
+            fullWidth
+            size="small"
+            value={config.voicevox.engineUrl}
+            placeholder="http://127.0.0.1:50021"
+            onChange={(e) => setConfig('voicevox', { ...config.voicevox, engineUrl: e.target.value })}
+          />
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mt: 1 }}>
+            話者
+          </Typography>
+          <TextField
+            select
+            size="small"
+            fullWidth
+            value={config.voicevox.speakerAndStyle}
+            onChange={(e) => setConfig('voicevox', { ...config.voicevox, speakerAndStyle: e.target.value })}
+          >
+            {speakers.length === 0 && (
+              <MenuItem value="" disabled>
+                （読み込み待ち）
+              </MenuItem>
+            )}
+            {speakers.map((opt) => (
+              <MenuItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Typography variant="caption" color="text.secondary">
+            <StatusDot color={getStatusColor(voicevoxStatus, config.typeYomiko === 'voicevox' || config.typeYomikoStt === 'voicevox')} />
+            status: {voicevoxStatus}
+          </Typography>
+        </Box>
+      </SubPanel>
+
+      <OpenAiTtsSettings />
+
+      <SubPanel title="読み上げ文の調整">
+        <FormControlLabel
+          control={<Checkbox checked={config.yomikoReplaceNewline} onChange={(e) => setConfig('yomikoReplaceNewline', e.target.checked)} size="small" />}
+          label="読み子に渡す時に改行削除"
         />
-      </Box>
-      <Box sx={{ mt: 0.5 }}>
-        <Button variant="outlined" onClick={() => setYomikoTemplateDialogOpen(true)}>
-          ソース別に設定 ({Object.keys(config.yomikoTemplate.perSource).length} 件)
-        </Button>
-      </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <FormControlLabel
+            control={<Checkbox checked={config.yomikoOmit.enable} onChange={(e) => setConfig('yomikoOmit', { ...config.yomikoOmit, enable: e.target.checked })} size="small" />}
+            label="長文の読み上げを省略する"
+          />
+          <HelpPopover>
+            読み上げるテキストが指定した文字数を超える場合、先頭だけを読んで「以下省略」と読み上げます。
+            <br />
+            <br />
+            文字数は、読み上げテンプレートの展開や読み上げ辞書の置き換えを行った後の、実際に読み子へ渡すテキスト全体で数えます。
+          </HelpPopover>
+        </Box>
+        {config.yomikoOmit.enable && (
+          <Box sx={{ ml: 4, mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+              省略する文字数
+            </Typography>
+            <TextField
+              size="small"
+              value={String(config.yomikoOmit.maxLength)}
+              onChange={(e) => {
+                const v = parseInt(e.target.value, 10);
+                setConfig('yomikoOmit', { ...config.yomikoOmit, maxLength: Number.isNaN(v) ? 0 : v });
+              }}
+            />
+          </Box>
+        )}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
+            読み上げをスキップするレス番号
+          </Typography>
+          <HelpPopover>
+            掲示板・jpnkn の指定したレス番号の読み上げをスキップします。
+            <br />
+            <br />
+            <strong>入力例:</strong>
+            <br />
+            <code>{'1, 1001'}</code> (カンマ区切りで複数指定)
+            <br />
+            <br />
+            <strong>注意事項:</strong>
+            <br />
+            チャットウィンドウ・配信画面への表示とレス着信音の動作には影響しません。
+          </HelpPopover>
+        </Box>
+        <Box sx={{ maxWidth: 300 }}>
+          <TextField
+            size="small"
+            fullWidth
+            value={config.yomikoSkipResNumbers}
+            placeholder="1, 1001"
+            error={!!validateSkipResNumbers(config.yomikoSkipResNumbers)}
+            helperText={validateSkipResNumbers(config.yomikoSkipResNumbers) || undefined}
+            onChange={(e) => setConfig('yomikoSkipResNumbers', e.target.value)}
+          />
+        </Box>
+        <Box sx={{ mt: 1 }}>
+          <Button variant="outlined" onClick={() => setDictionaryDialogOpen(true)}>
+            読み上げ辞書編集
+          </Button>
+        </Box>
+      </SubPanel>
+
+      <SubPanel
+        title="読み上げテンプレート"
+        help={
+          <>
+            読み上げに渡すテキストの形式を指定します。
+            <br />
+            <br />
+            <strong>プレースホルダ:</strong>
+            <br />
+            <code>{'{text}'}</code> 本文
+            <br />
+            <code>{'{name}'}</code> 名前
+            <br />
+            <code>{'{res}'}</code> レス番号・コメント番号
+            <br />
+            ※値が無いプレースホルダは空になります。
+            <br />
+            <br />
+            <strong>例:</strong>
+            <br />・<code>{'{name}さん、{text}'}</code>
+            <br />・<code>{'レス{res}番さん、{text}'}</code>
+            <br />
+            <br />
+            <strong>ソース別設定:</strong>
+            <br />
+            「ソース別に設定」で取得元ごとの上書きと、匿名コメント用テンプレートを指定できます。
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: 600 }}>
+          <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+            既定
+          </Typography>
+          <TextField
+            size="small"
+            fullWidth
+            value={config.yomikoTemplate.default}
+            error={!!validateTemplate(config.yomikoTemplate.default)}
+            helperText={validateTemplate(config.yomikoTemplate.default) || undefined}
+            placeholder="{text}"
+            onChange={(e) => setConfig('yomikoTemplate', { ...config.yomikoTemplate, default: e.target.value })}
+          />
+        </Box>
+        <Box sx={{ mt: 0.5 }}>
+          <Button variant="outlined" onClick={() => setYomikoTemplateDialogOpen(true)}>
+            ソース別に設定 ({Object.keys(config.yomikoTemplate.perSource).length} 件)
+          </Button>
+        </Box>
+      </SubPanel>
 
       <YomikoDictionaryDialog />
       <YomikoTemplateDialog />

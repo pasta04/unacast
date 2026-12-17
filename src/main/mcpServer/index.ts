@@ -21,7 +21,7 @@ import { getRemoteCommentHistory } from '../remoteControl/comments';
 import { describeConfig, pickKnownConfig } from '../remoteControl/configSchema';
 import { requestRenderer } from '../remoteControl/rendererRequest';
 import { postExternalComment } from '../externalApi/routes';
-import { getVoiceVoxSpeakers, getVoiceVoxState } from '../startServer';
+import { getVoiceVoxSpeakers, getVoiceVoxState, listOpenAiTtsVoices } from '../startServer';
 import { filterLog, formatEntry, LOG_LEVELS, oldLogPath, parseLog, readLogFile } from './logs';
 const log = electronlog.scope('mcpServer');
 
@@ -169,6 +169,26 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
         return json({ ...getVoiceVoxState(), speakers });
       } catch (e) {
         return fail(`話者の一覧を取得できませんでした: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_openai_tts_voices',
+    {
+      title: 'OpenAI 互換 TTS の声の一覧',
+      description:
+        'OpenAI 互換 TTS (Irodori-TTS-Server など) のサーバーから、選べる声の一覧を取得して返します。返した値は設定の openaiTts.voice に渡せます。Irodori-TTS-Server の "none" は参照音声を使わない指定で、openaiTts.extraParams の irodori.voice_caption で声を文章で決めます。声の一覧の API (GET /v1/audio/voices) が無いサーバーでは取得できません。',
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      try {
+        const { config } = await requestRenderer('config.get', undefined);
+        const result = await listOpenAiTtsVoices((config as unknown as (typeof globalThis)['config']).openaiTts);
+        if (!result.ok) return fail(`${result.message}。サーバーが起動しているか、設定の openaiTts.url を確かめてください`);
+        return json({ voices: result.voices });
+      } catch (e) {
+        return fail(`声の一覧を取得できませんでした: ${e instanceof Error ? e.message : String(e)}`);
       }
     },
   );
@@ -327,10 +347,15 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
     'send_test_comment',
     {
       title: 'テストのコメント',
-      description: '設定画面の「テスト」と同じく、テストのコメントを流します (表示・読み上げ・着信音の確認用)。',
+      description:
+        '設定画面の「テスト」と同じく、テストのコメントを流します (表示・読み上げ・着信音の確認用)。読み上げは選んでいる読み子で、読み上げテンプレート・辞書も通ります。text・name を渡すと、その本文・名前で流します (読み方や辞書の確かめに使えます)。省略すると、決まった文からランダムに選んだ本文で流します。読み上げに失敗した時は、チャットウィンドウに理由が出ます (get_recent_comments で確かめられます)。',
+      inputSchema: {
+        text: z.string().max(2000).optional().describe('本文 (改行はそのまま改行になります)。省略すると決まった文からランダム'),
+        name: z.string().max(2000).optional().describe('名前。省略すると「ななしさん」'),
+      },
     },
-    async () => {
-      await executeRemoteCommand({ command: 'comment.test' });
+    async ({ text, name }) => {
+      await executeRemoteCommand({ command: 'comment.test', ...(name ? { name } : {}), ...(text ? { text } : {}) });
       return json({ ok: true });
     },
   );
