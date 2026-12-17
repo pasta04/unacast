@@ -429,7 +429,7 @@ const OpenAiTtsSettings: React.FC = () => {
               renderInput={(params) => <TextField {...params} placeholder="(サーバーの既定)" />}
             />
             <Typography variant="caption" color={voicesError ? 'error' : 'text.secondary'} sx={{ display: 'block', wordBreak: 'break-all' }}>
-              {voicesLoading ? '声の一覧を取得中…' : voicesError ? voicesError : voices ? `(全${voices.length}件)` : '右上のボタンで声の一覧を取得します'}
+              {voicesLoading ? '声の一覧を取得中…' : voicesError ? voicesError : voices ? `(全${voices.length}件)` : ''}
             </Typography>
           </Box>
         </Box>
