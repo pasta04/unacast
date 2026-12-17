@@ -53,6 +53,41 @@ export const buildSpeechRequestBody = (cfg: OpenAiTtsConfig, input: string): Rec
 };
 
 /**
+ * エラーのレスポンス本文から、人が読む理由の文を取り出す。次の形を受け付け、どれでもなければ本文をそのまま返す。
+ * - `{"error": {"message": "..."}}` (OpenAI・Irodori-TTS-Server)
+ * - `{"error": "..."}`
+ * - `{"detail": "..."}` / `{"detail": [{"msg": "..."}]}` (FastAPI)
+ * - `{"message": "..."}`
+ * Irodori-TTS-Server は message を引用符で囲んで返すことがある (`"\"Unknown voice=...\""`) ので、外側の引用符は外す
+ */
+export const extractErrorMessage = (body: string): string => {
+  const text = body.trim();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!parsed || typeof parsed !== 'object') return text;
+  const o = parsed as Record<string, unknown>;
+  const error = o.error;
+  const detail = o.detail;
+  const candidates: unknown[] = [
+    error && typeof error === 'object' ? (error as Record<string, unknown>).message : error,
+    Array.isArray(detail)
+      ? detail
+          .map((d) => (d && typeof d === 'object' ? (d as Record<string, unknown>).msg : d))
+          .filter((m) => typeof m === 'string')
+          .join(' / ')
+      : detail,
+    o.message,
+  ];
+  const message = candidates.find((c): c is string => typeof c === 'string' && c.trim() !== '');
+  if (!message) return text;
+  return message.trim().replace(/^"(.*)"$/s, '$1');
+};
+
+/**
  * 設定の URL から声の一覧のエンドポイントを作る (Irodori-TTS-Server の GET /v1/audio/voices)。
  * 音声合成のエンドポイントの末尾を /audio/voices に替えたもの。
  */

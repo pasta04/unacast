@@ -1376,8 +1376,14 @@ const speakVoicevoxChunked = (msg: string, gen: number) =>
     // プレフィックスは先頭チャンクのみ
     async (chunk, isFirst) => {
       const buf = await voiceVox.synthesize(chunk, isFirst);
-      if (buf) clearYomikoError('voicevox');
-      else notifyYomikoError('voicevox', 'VOICE VOXで読み上げられませんでした。詳しくはログを確かめてください。');
+      if (buf) {
+        clearYomikoError('voicevox');
+      } else if (!(await voiceVox.isReachable())) {
+        // 一度つながった後に VOICEVOX アプリが終了した場合など
+        notifyYomikoError('voicevox', VOICEVOX_NOT_CONNECTED_MESSAGE);
+      } else {
+        notifyYomikoError('voicevox', 'VOICE VOXで読み上げられませんでした。詳しくはログを確かめてください。');
+      }
       return buf;
     },
     (buf) => voiceVox.playWav(buf),
@@ -1388,6 +1394,8 @@ const speakVoicevoxChunked = (msg: string, gen: number) =>
  * 同じ読み子で同じ失敗が続く間は 1 回だけ知らせ、読み上げに成功したら (clearYomikoError) また知らせるようにする
  */
 const notifiedYomikoErrors = new Map<string, string>();
+/** VOICEVOX につながらない時の知らせ (一度もつながっていない時と、つながった後に落ちた時で共通) */
+const VOICEVOX_NOT_CONNECTED_MESSAGE = 'VOICE VOXにつながっていないため、読み上げられませんでした。VOICE VOXが起動しているか、設定を確かめてください。';
 const notifyYomikoError = (yomiko: string, message: string) => {
   if (notifiedYomikoErrors.get(yomiko) === message) return;
   notifiedYomikoErrors.set(yomiko, message);
@@ -1396,8 +1404,12 @@ const notifyYomikoError = (yomiko: string, message: string) => {
 };
 const clearYomikoError = (yomiko: string) => notifiedYomikoErrors.delete(yomiko);
 
-/** OpenAI 互換 TTS の分割読み上げ */
-const speakOpenAiTtsChunked = (msg: string, gen: number) =>
+/**
+ * OpenAI 互換 TTS の読み上げ。全文を 1 回で合成する (分割しない)。
+ * Irodori-TTS などは合成時間が文の長さにほとんどよらず (GPU で 1 回 2〜3 秒)、分けても第一声が早くならないため。
+ * 長文の分割はサーバー側 (Irodori-TTS-Server の chunking) に任せる。
+ */
+const speakOpenAiTts = (msg: string, gen: number) =>
   speakChunked(
     'openaiTts',
     msg,
@@ -1414,11 +1426,13 @@ const speakOpenAiTtsChunked = (msg: string, gen: number) =>
     },
     (buf) =>
       globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: audioVolumeOf(globalThis.config.bouyomiVolume), deviceId: undefined }),
+    false,
   );
 
 /**
  * 分割読み上げの共通部分。先頭チャンクの再生中に次のチャンクを合成する。
  * 再生は renderer の audio 要素で行い、再生完了 (SPEAKING_END) で isSpeaking が false になる。
+ * split が false なら分割せず、全文を 1 チャンクとして合成・再生する。
  */
 const speakChunked = async (
   label: string,
@@ -1426,8 +1440,9 @@ const speakChunked = async (
   gen: number,
   synthesize: (chunk: string, isFirst: boolean) => Promise<Uint8Array | null>,
   play: (buf: Uint8Array) => void,
+  split = true,
 ) => {
-  const chunks = splitYomikoText(msg);
+  const chunks = split ? splitYomikoText(msg) : msg ? [msg] : [];
   if (chunks.length === 0) {
     isSpeaking = false;
     return;
@@ -1510,7 +1525,7 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
     }
     case 'voicevox': {
       if (!voiceVox?.available) {
-        notifyYomikoError('voicevox', 'VOICE VOXにつながっていないため、読み上げられませんでした。VOICE VOXの設定を確かめてください。');
+        notifyYomikoError('voicevox', VOICEVOX_NOT_CONNECTED_MESSAGE);
         isSpeaking = false;
         break;
       }
@@ -1519,7 +1534,7 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
       return;
     }
     case 'openaiTts': {
-      await speakOpenAiTtsChunked(msg, gen);
+      await speakOpenAiTts(msg, gen);
       return;
     }
     default:

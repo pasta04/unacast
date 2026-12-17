@@ -1,6 +1,6 @@
 import axios from 'axios';
 import log from 'electron-log';
-import { buildSpeechEndpoint, buildSpeechRequestBody, buildVoicesEndpoint, parseExtraParams, parseVoiceList, type OpenAiTtsConfig } from './params';
+import { buildSpeechEndpoint, buildSpeechRequestBody, buildVoicesEndpoint, extractErrorMessage, parseExtraParams, parseVoiceList, type OpenAiTtsConfig } from './params';
 
 /**
  * OpenAI 互換 TTS API (POST /v1/audio/speech) の読み子。
@@ -32,12 +32,8 @@ class OpenAiTtsClient {
       let detail = String(e);
       if (axios.isAxiosError(e)) {
         if (e.response) {
-          // エラー本文 (JSON) は arraybuffer で届くので文字列に戻す
-          const body = e.response.data
-            ? Buffer.from(e.response.data as ArrayBuffer)
-                .toString('utf-8')
-                .slice(0, 500)
-            : '';
+          // エラー本文 (JSON) は arraybuffer で届くので文字列に戻し、理由の文だけを取り出す
+          const body = e.response.data ? extractErrorMessage(Buffer.from(e.response.data as ArrayBuffer).toString('utf-8')).slice(0, 300) : '';
           detail = `HTTP ${e.response.status} ${body}`.trim();
         } else {
           detail = e.code ? `${e.code} ${e.message}` : e.message;
