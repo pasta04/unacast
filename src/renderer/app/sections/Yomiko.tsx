@@ -345,17 +345,25 @@ const OpenAiTtsSettings: React.FC = () => {
             <br />
             <br />
             <code>/v1/audio/speech</code> は省略できます。
+            <br />
+            <br />
+            空の場合は http://127.0.0.1:8088 (Irodori-TTS-Server の既定) に接続します。
           </HelpPopover>
         </Box>
-        <Caption>空の場合は http://127.0.0.1:8088 (Irodori-TTS-Server の既定) に接続します。</Caption>
         <TextField fullWidth size="small" value={tts.url} placeholder="http://127.0.0.1:8088" onChange={(e) => setTts({ url: e.target.value })} />
         <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
           <Box sx={{ flex: 1 }}>
-            {/* 隣の「声」の見出しは ? ボタンの分だけ高いので、高さをそろえて入力欄の位置を合わせる */}
-            <Box sx={{ display: 'flex', alignItems: 'center', minHeight: 34 }}>
+            {/* 隣の「声」の見出しと高さをそろえて、入力欄の位置を合わせる */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 34 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
                 モデル
               </Typography>
+              <HelpPopover>
+                リクエストの <code>model</code> に渡すモデル名です。
+                <br />
+                <br />
+                空の場合は irodori-tts (Irodori-TTS-Server の既定) を使います。
+              </HelpPopover>
             </Box>
             <TextField fullWidth size="small" value={tts.model} placeholder="irodori-tts" onChange={(e) => setTts({ model: e.target.value })} />
           </Box>
@@ -546,7 +554,6 @@ export const Yomiko: React.FC = () => {
               ※フォルダ内の vv-engine は自動で探索されるため、指定はVOICEVOXフォルダまでで大丈夫です。
             </HelpPopover>
           </Box>
-          <Caption>空の場合は既定のインストール先を調べます。</Caption>
           <TextField
             fullWidth
             size="small"
@@ -572,7 +579,6 @@ export const Yomiko: React.FC = () => {
               AivisSpeech (http://127.0.0.1:10101) など、VOICEVOX互換APIを持つエンジンのURLも指定できます。
             </HelpPopover>
           </Box>
-          <Caption>空の場合は http://127.0.0.1:50021 に接続します。</Caption>
           <TextField
             fullWidth
             size="small"
