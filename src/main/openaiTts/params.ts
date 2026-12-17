@@ -51,3 +51,33 @@ export const buildSpeechRequestBody = (cfg: OpenAiTtsConfig, input: string): Rec
   if (typeof cfg.speed === 'number' && cfg.speed !== 1) body.speed = cfg.speed;
   return { ...body, ...parseExtraParams(cfg.extraParams).params };
 };
+
+/**
+ * 設定の URL から声の一覧のエンドポイントを作る (Irodori-TTS-Server の GET /v1/audio/voices)。
+ * 音声合成のエンドポイントの末尾を /audio/voices に替えたもの。
+ */
+export const buildVoicesEndpoint = (url: string | undefined): string => buildSpeechEndpoint(url).replace(/\/audio\/speech$/, '/audio/voices');
+
+/**
+ * 声の一覧のレスポンスから声の ID を取り出す。サーバーごとの違いを吸収するため、次の形を受け付ける。
+ * - `{"data": [{"id": "..."}]}` (Irodori-TTS-Server)
+ * - `{"voices": [...]}`
+ * - 配列そのもの
+ * 要素は文字列か、id / voice_id / voice / name のいずれかを持つオブジェクト。重複は除き、並びは保つ
+ */
+export const parseVoiceList = (data: unknown): string[] => {
+  const list = Array.isArray(data) ? data : data && typeof data === 'object' ? ((data as Record<string, unknown>).data ?? (data as Record<string, unknown>).voices) : undefined;
+  if (!Array.isArray(list)) return [];
+  const ids = list
+    .map((item) => {
+      if (typeof item === 'string') return item;
+      if (item && typeof item === 'object') {
+        const o = item as Record<string, unknown>;
+        const id = o.id ?? o.voice_id ?? o.voice ?? o.name;
+        return typeof id === 'string' ? id : '';
+      }
+      return '';
+    })
+    .filter((id) => id !== '');
+  return [...new Set(ids)];
+};

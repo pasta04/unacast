@@ -1500,6 +1500,11 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
 };
 ipcMain.on(electronEvent.SPEAKING_END, () => (isSpeaking = false));
 
+/** OpenAI 互換 TTS の声の一覧 (設定画面と MCP から) */
+export const listOpenAiTtsVoices = (cfg: (typeof globalThis)['config']['openaiTts']) => openAiTts.listVoices(cfg);
+
+ipcMain.handle(electronEvent.LIST_OPENAI_TTS_VOICES, (_event, cfg: (typeof globalThis)['config']['openaiTts']) => listOpenAiTtsVoices(cfg));
+
 /**
  * OpenAI 互換 TTS のテスト再生 (設定画面のボタンから)。
  * 設定画面で編集中の値で合成して鳴らし、結果のメッセージを返す。読み上げ中の発話とは別に鳴る

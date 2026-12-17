@@ -185,7 +185,10 @@ export const configSchema = {
     properties: {
       url: { type: 'string', description: 'サーバーの URL。空なら http://127.0.0.1:8088 (Irodori-TTS-Server の既定)。/v1/audio/speech は省略できる' },
       model: { type: 'string', description: 'モデル名。空なら irodori-tts' },
-      voice: { type: 'string', description: '声 (voice)。Irodori-TTS-Server では voices フォルダの音声のファイル名 (拡張子なし)。空ならサーバーの既定の声' },
+      voice: {
+        type: 'string',
+        description: '声 (voice)。Irodori-TTS-Server では voices フォルダの音声のファイル名 (拡張子なし)。空ならサーバーの既定の声。選べる値は get_openai_tts_voices で分かる',
+      },
       speed: { type: 'number', min: 0.25, max: 4, description: '話す速さ (1.0 が標準)' },
       volume: { type: 'number', min: 0, max: 100, description: '読み上げの音量 (0〜100)。棒読みちゃん・VOICEVOX の bouyomiVolume とは別' },
       extraParams: {

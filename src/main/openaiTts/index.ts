@@ -1,6 +1,6 @@
 import axios from 'axios';
 import log from 'electron-log';
-import { buildSpeechEndpoint, buildSpeechRequestBody, parseExtraParams, type OpenAiTtsConfig } from './params';
+import { buildSpeechEndpoint, buildSpeechRequestBody, buildVoicesEndpoint, parseExtraParams, parseVoiceList, type OpenAiTtsConfig } from './params';
 
 /**
  * OpenAI 互換 TTS API (POST /v1/audio/speech) の読み子。
@@ -62,6 +62,23 @@ class OpenAiTtsClient {
       return { ok: false, canceled: false, message: `合成に失敗しました (${endpoint}): ${detail}` };
     } finally {
       this.controllers.delete(controller);
+    }
+  }
+
+  /** サーバーから声の一覧を取得する (GET /v1/audio/voices)。一覧の API を持たないサーバーでは失敗を返す */
+  async listVoices(cfg: OpenAiTtsConfig): Promise<{ ok: true; voices: string[] } | { ok: false; message: string }> {
+    const endpoint = buildVoicesEndpoint(cfg.url);
+    try {
+      const res = await axios.get(endpoint, { timeout: 10 * 1000, proxy: false });
+      return { ok: true, voices: parseVoiceList(res.data) };
+    } catch (e) {
+      let detail = String(e);
+      if (axios.isAxiosError(e)) {
+        if (e.response) detail = `HTTP ${e.response.status}${e.response.status === 404 ? ' (このサーバーは声の一覧に対応していないようです)' : ''}`;
+        else detail = e.code ? `${e.code} ${e.message}` : e.message;
+      }
+      log.info(`[openaiTts] 声の一覧を取得できません (${endpoint}): ${detail}`);
+      return { ok: false, message: `声の一覧を取得できません (${endpoint}): ${detail}` };
     }
   }
 

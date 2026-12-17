@@ -21,7 +21,7 @@ import { getRemoteCommentHistory } from '../remoteControl/comments';
 import { describeConfig, pickKnownConfig } from '../remoteControl/configSchema';
 import { requestRenderer } from '../remoteControl/rendererRequest';
 import { postExternalComment } from '../externalApi/routes';
-import { getVoiceVoxSpeakers, getVoiceVoxState } from '../startServer';
+import { getVoiceVoxSpeakers, getVoiceVoxState, listOpenAiTtsVoices } from '../startServer';
 import { filterLog, formatEntry, LOG_LEVELS, oldLogPath, parseLog, readLogFile } from './logs';
 const log = electronlog.scope('mcpServer');
 
@@ -169,6 +169,26 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
         return json({ ...getVoiceVoxState(), speakers });
       } catch (e) {
         return fail(`話者の一覧を取得できませんでした: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_openai_tts_voices',
+    {
+      title: 'OpenAI 互換 TTS の声の一覧',
+      description:
+        'OpenAI 互換 TTS (Irodori-TTS-Server など) のサーバーから、選べる声の一覧を取得して返します。返した値は設定の openaiTts.voice に渡せます。Irodori-TTS-Server の "none" は参照音声を使わない指定で、openaiTts.extraParams の irodori.voice_caption で声を文章で決めます。声の一覧の API (GET /v1/audio/voices) が無いサーバーでは取得できません。',
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      try {
+        const { config } = await requestRenderer('config.get', undefined);
+        const result = await listOpenAiTtsVoices((config as unknown as (typeof globalThis)['config']).openaiTts);
+        if (!result.ok) return fail(`${result.message}。サーバーが起動しているか、設定の openaiTts.url を確かめてください`);
+        return json({ voices: result.voices });
+      } catch (e) {
+        return fail(`声の一覧を取得できませんでした: ${e instanceof Error ? e.message : String(e)}`);
       }
     },
   );

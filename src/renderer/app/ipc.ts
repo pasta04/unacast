@@ -320,6 +320,10 @@ export const sendCommentTest = (config: AppConfig) => {
 export const invokeTestOpenAiTts = (openaiTts: AppConfig['openaiTts'], volume: number): Promise<{ ok: boolean; message: string }> =>
   ipcRenderer.invoke(electronEvent.TEST_OPENAI_TTS, openaiTts, volume);
 
+/** OpenAI 互換 TTS の声の一覧を取得 */
+export const invokeListOpenAiTtsVoices = (openaiTts: AppConfig['openaiTts']): Promise<{ ok: true; voices: string[] } | { ok: false; message: string }> =>
+  ipcRenderer.invoke(electronEvent.LIST_OPENAI_TTS_VOICES, openaiTts);
+
 export const sendLoadVoicevox = (voicevox: AppConfig['voicevox']) => {
   ipcRenderer.send(electronEvent.LOAD_VOICEVOX, voicevox);
 };

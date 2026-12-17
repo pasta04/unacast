@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -20,13 +21,14 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { useAppStore } from '../store';
 import type { AppConfig } from '../config';
 import { SectionPanel, SubPanel, Caption, StatusDot, getStatusColor, HelpPopover } from './common';
 import { findUnknownPlaceholders } from '../../../main/yomikoTemplate';
 import { parseResNumberList } from '../../../main/speechText';
 import { parseExtraParams } from '../../../main/openaiTts/params';
-import { invokeTestOpenAiTts } from '../ipc';
+import { invokeListOpenAiTtsVoices, invokeTestOpenAiTts } from '../ipc';
 
 type YomikoType = AppConfig['typeYomiko'];
 
@@ -287,6 +289,35 @@ const OpenAiTtsSettings: React.FC = () => {
   const extraError = parseExtraParams(tts.extraParams).error;
   const [testing, setTesting] = React.useState(false);
   const [testResult, setTestResult] = React.useState<{ ok: boolean; message: string } | null>(null);
+  /** サーバーから取得した声の一覧。null は未取得 */
+  const [voices, setVoices] = React.useState<string[] | null>(null);
+  const [voicesLoading, setVoicesLoading] = React.useState(false);
+  const [voicesError, setVoicesError] = React.useState('');
+
+  const loadVoices = async () => {
+    setVoicesLoading(true);
+    try {
+      const result = await invokeListOpenAiTtsVoices(useAppStore.getState().config.openaiTts);
+      if (result.ok) {
+        setVoices(result.voices);
+        setVoicesError('');
+      } else {
+        setVoices(null);
+        setVoicesError(result.message);
+      }
+    } catch (e) {
+      setVoices(null);
+      setVoicesError(String(e));
+    } finally {
+      setVoicesLoading(false);
+    }
+  };
+
+  // 読み子に使っている時だけ、画面を開いた時に一覧を取りに行く (サーバーを使っていない人に毎回失敗を見せない)
+  const inUse = config.typeYomiko === 'openaiTts' || config.typeYomikoStt === 'openaiTts';
+  React.useEffect(() => {
+    if (inUse) loadVoices();
+  }, [inUse]);
 
   const runTest = async () => {
     setTesting(true);
@@ -334,12 +365,44 @@ const OpenAiTtsSettings: React.FC = () => {
                 声 (voice)
               </Typography>
               <HelpPopover>
-                Irodori-TTS-Server では、voices フォルダに置いた参照音声のファイル名 (拡張子なし) を指定します。
+                サーバーから取得した一覧から選べます。一覧に無い名前も直接入力できます。
+                <br />
+                <br />
+                Irodori-TTS-Server では、voices フォルダに置いた参照音声のファイル名 (拡張子なし) と、voices.json でまとめた声が並びます。
+                <br />
+                <code>none</code> は参照音声を使わない指定で、追加パラメータの <code>voice_caption</code> で声を文章で決めます。
+                <br />
                 <br />
                 空の場合はサーバーの既定の声になります。
               </HelpPopover>
+              <IconButton size="small" aria-label="声の一覧を取得" title="声の一覧を取得" onClick={loadVoices} disabled={voicesLoading} sx={{ ml: 'auto' }}>
+                <RefreshIcon fontSize="small" />
+              </IconButton>
             </Box>
-            <TextField fullWidth size="small" value={tts.voice} placeholder="(サーバーの既定)" onChange={(e) => setTts({ voice: e.target.value })} />
+            <Autocomplete
+              freeSolo
+              size="small"
+              options={voices ?? []}
+              value={tts.voice || null}
+              inputValue={tts.voice}
+              onChange={(_, v) => setTts({ voice: v ?? '' })}
+              onInputChange={(_, v) => setTts({ voice: v })}
+              onOpen={() => {
+                if (voices === null && !voicesLoading) loadVoices();
+              }}
+              loading={voicesLoading}
+              loadingText="取得中…"
+              noOptionsText="一致する声がありません"
+              renderOption={(props, option) => (
+                <li {...props} key={option}>
+                  {option === 'none' ? 'none (参照音声なし・声を文章で指定)' : option}
+                </li>
+              )}
+              renderInput={(params) => <TextField {...params} placeholder="(サーバーの既定)" />}
+            />
+            <Typography variant="caption" color={voicesError ? 'error' : 'text.secondary'} sx={{ display: 'block', wordBreak: 'break-all' }}>
+              {voicesLoading ? '声の一覧を取得中…' : voicesError ? voicesError : voices ? `${voices.length} 件の声から選べます` : '右上のボタンで声の一覧を取得します'}
+            </Typography>
           </Box>
         </Box>
         <Box sx={{ mt: 1 }}>
