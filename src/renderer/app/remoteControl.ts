@@ -160,7 +160,7 @@ const executeCommand = (command: RendererRemoteCommand) => {
     }
     case 'comment.test':
       // 設定画面の「テスト」と同じく、設定画面の今の値でテストのコメントを流す
-      sendCommentTest(useAppStore.getState().config);
+      sendCommentTest(useAppStore.getState().config, { name: command.name, text: command.text });
       break;
   }
 };

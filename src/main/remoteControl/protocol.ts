@@ -123,8 +123,8 @@ export type RemoteCommand =
    */
   | { command: 'config.patch'; patch: Record<string, unknown> }
   | { command: 'thread.openBrowser' }
-  /** 設定画面の「テスト」と同じく、テストのコメントを流す */
-  | { command: 'comment.test' };
+  /** 設定画面の「テスト」と同じく、テストのコメントを流す。name・text を渡すとその名前・本文で流す (省略時はいつもの名前と、決まった文からランダム) */
+  | { command: 'comment.test'; name?: string; text?: string };
 
 export type RemoteCommandMessage = { type: 'command'; id?: string } & RemoteCommand;
 

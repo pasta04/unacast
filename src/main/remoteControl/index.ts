@@ -116,6 +116,8 @@ const broadcastIfChanged = (force = false) => {
 };
 
 const isRemoteSource = (v: unknown): v is RemoteSource => typeof v === 'string' && (REMOTE_SOURCES as readonly string[]).includes(v);
+/** テストのコメントの名前・本文の長さの上限 */
+const COMMENT_TEST_MAX_LENGTH = 2000;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(v)));
 
 /**
@@ -127,8 +129,14 @@ export const parseRemoteCommand = (raw: any): RemoteCommand | string => {
     case 'server.stop':
     case 'speech.stop':
     case 'thread.openBrowser':
-    case 'comment.test':
       return { command: raw.command };
+    case 'comment.test': {
+      if (raw.name !== undefined && typeof raw.name !== 'string') return 'name must be string';
+      if (raw.text !== undefined && typeof raw.text !== 'string') return 'text must be string';
+      if ((raw.name?.length ?? 0) > COMMENT_TEST_MAX_LENGTH || (raw.text?.length ?? 0) > COMMENT_TEST_MAX_LENGTH)
+        return `name and text must be at most ${COMMENT_TEST_MAX_LENGTH} characters`;
+      return { command: 'comment.test', ...(raw.name ? { name: raw.name } : {}), ...(raw.text ? { text: raw.text } : {}) };
+    }
     case 'chatWindow.set': {
       const patch: Partial<RemoteState['chatWindow']> = {};
       for (const key of ['alwaysOnTop', 'frameless', 'clickThrough'] as const) {

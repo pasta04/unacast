@@ -28,7 +28,7 @@ import { SectionPanel, SubPanel, StatusDot, getStatusColor, HelpPopover } from '
 import { findUnknownPlaceholders } from '../../../main/yomikoTemplate';
 import { parseResNumberList } from '../../../main/speechText';
 import { parseExtraParams } from '../../../main/openaiTts/params';
-import { invokeListOpenAiTtsVoices, invokeTestOpenAiTts } from '../ipc';
+import { invokeListOpenAiTtsVoices } from '../ipc';
 
 type YomikoType = AppConfig['typeYomiko'];
 
@@ -284,8 +284,6 @@ const OpenAiTtsSettings: React.FC = () => {
   const tts = config.openaiTts;
   const setTts = (patch: Partial<AppConfig['openaiTts']>) => setConfig('openaiTts', { ...tts, ...patch });
   const extraError = parseExtraParams(tts.extraParams).error;
-  const [testing, setTesting] = React.useState(false);
-  const [testResult, setTestResult] = React.useState<{ ok: boolean; message: string } | null>(null);
   /** サーバーから取得した声の一覧。null は未取得 */
   const [voices, setVoices] = React.useState<string[] | null>(null);
   const [voicesLoading, setVoicesLoading] = React.useState(false);
@@ -338,18 +336,6 @@ const OpenAiTtsSettings: React.FC = () => {
     const timer = setTimeout(loadVoices, VOICES_RELOAD_DELAY_MS);
     return () => clearTimeout(timer);
   }, [tts.url]);
-
-  const runTest = async () => {
-    setTesting(true);
-    setTestResult(null);
-    try {
-      setTestResult(await invokeTestOpenAiTts(tts, config.bouyomiVolume));
-    } catch (e) {
-      setTestResult({ ok: false, message: String(e) });
-    } finally {
-      setTesting(false);
-    }
-  };
 
   return (
     <SubPanel title="OpenAI互換TTS">
@@ -470,19 +456,9 @@ const OpenAiTtsSettings: React.FC = () => {
           value={tts.extraParams}
           placeholder='{"irodori": {"style_caption": "丁寧で穏やかな話し方。"}}'
           error={!!extraError}
-          helperText={extraError || ' '}
+          helperText={extraError || undefined}
           onChange={(e) => setTts({ extraParams: e.target.value })}
         />
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Button variant="outlined" size="small" disabled={testing || !!extraError} onClick={runTest}>
-            {testing ? '合成中…' : 'テスト再生'}
-          </Button>
-          {testResult && (
-            <Typography variant="caption" color={testResult.ok ? 'success.main' : 'error'} sx={{ wordBreak: 'break-all' }}>
-              {testResult.message}
-            </Typography>
-          )}
-        </Box>
       </Box>
     </SubPanel>
   );

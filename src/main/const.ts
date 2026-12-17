@@ -37,8 +37,6 @@ export const electronEvent = {
   LOAD_VOICEVOX: 'load-voicevox',
   // VOICEVOX の状態更新 renderer ← main
   UPDATE_VOICEVOX_CONFIG: 'update-voicevox-config',
-  /** OpenAI 互換 TTS のテスト再生 renderer → main (結果を返す) */
-  TEST_OPENAI_TTS: 'test-openai-tts',
   /** OpenAI 互換 TTS の声の一覧の取得 renderer → main (結果を返す) */
   LIST_OPENAI_TTS_VOICES: 'list-openai-tts-voices',
 

@@ -703,12 +703,15 @@ const startServer = async (config: (typeof globalThis)['config']): Promise<Start
  */
 ipcMain.handle(electronEvent.START_SERVER, (_event, config: (typeof globalThis)['config']): Promise<StartServerResult> => runServerLifecycle(() => startServer(config)));
 
-ipcMain.on(electronEvent.COMMENT_TEST, async (event: any, config: (typeof globalThis)['config']) => {
+ipcMain.on(electronEvent.COMMENT_TEST, async (event: any, config: (typeof globalThis)['config'], test?: CommentTestOptions) => {
   globalThis.config = config;
-  return commentTest();
+  return commentTest(test);
 });
 
-const commentTest = async () => {
+/** テストのコメントの名前と本文。空ならいつもの名前と、決まった文からランダムに選んだ本文 */
+export type CommentTestOptions = { name?: string; text?: string };
+
+const commentTest = async (test?: CommentTestOptions) => {
   // コメントテスト
   try {
     const textList = [
@@ -717,11 +720,12 @@ const commentTest = async () => {
       'おめーらいつまで経っても<br/>ピアキャストかよ',
       "Hello everyone!<br/>I'm Unacast<br/><br/>Yes.",
     ];
-    const text = textList[Math.floor(Math.random() * textList.length)];
+    // 入力された本文は HTML として扱わず、改行だけ <br/> にする (普段のコメントと同じ形)
+    const text = test?.text?.trim() ? escapeHtml(test.text.trim()).replace(/\r?\n/g, '<br/>') : textList[Math.floor(Math.random() * textList.length)];
     sendDom([
       {
         id: '100',
-        name: 'ななしさん',
+        name: test?.name?.trim() ? escapeHtml(test.name.trim()) : 'ななしさん',
         text: text,
         imgUrl: '/img/unacast.png',
         type: 'comment',
@@ -1370,9 +1374,27 @@ const speakVoicevoxChunked = (msg: string, gen: number) =>
     msg,
     gen,
     // プレフィックスは先頭チャンクのみ
-    (chunk, isFirst) => voiceVox.synthesize(chunk, isFirst),
+    async (chunk, isFirst) => {
+      const buf = await voiceVox.synthesize(chunk, isFirst);
+      if (buf) clearYomikoError('voicevox');
+      else notifyYomikoError('voicevox', 'VOICE VOXで読み上げられませんでした。詳しくはログを確かめてください。');
+      return buf;
+    },
     (buf) => voiceVox.playWav(buf),
   );
+
+/**
+ * 読み上げに失敗した時に、チャットウィンドウへ知らせる。
+ * 同じ読み子で同じ失敗が続く間は 1 回だけ知らせ、読み上げに成功したら (clearYomikoError) また知らせるようにする
+ */
+const notifiedYomikoErrors = new Map<string, string>();
+const notifyYomikoError = (yomiko: string, message: string) => {
+  if (notifiedYomikoErrors.get(yomiko) === message) return;
+  notifiedYomikoErrors.set(yomiko, message);
+  log.warn(`[playYomiko] 読み上げに失敗 (${yomiko}): ${message}`);
+  sendDomForChatWindow([{ name: 'unacastより', imgUrl: '/img/unacast.png', text: escapeHtml(message), type: 'comment', from: 'system' }]);
+};
+const clearYomikoError = (yomiko: string) => notifiedYomikoErrors.delete(yomiko);
 
 /** OpenAI 互換 TTS の分割読み上げ */
 const speakOpenAiTtsChunked = (msg: string, gen: number) =>
@@ -1380,7 +1402,16 @@ const speakOpenAiTtsChunked = (msg: string, gen: number) =>
     'openaiTts',
     msg,
     gen,
-    (chunk) => openAiTts.synthesize(globalThis.config.openaiTts, chunk),
+    async (chunk) => {
+      const result = await openAiTts.request(globalThis.config.openaiTts, chunk);
+      if (result.ok) {
+        clearYomikoError('openaiTts');
+        return result.audio;
+      }
+      // 中断 (読み上げ中断ボタンや次の発話) は失敗として知らせない
+      if (!result.canceled) notifyYomikoError('openaiTts', `OpenAI互換TTSで読み上げられませんでした。${result.message}`);
+      return null;
+    },
     (buf) =>
       globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: buf, volume: audioVolumeOf(globalThis.config.bouyomiVolume), deviceId: undefined }),
   );
@@ -1478,14 +1509,14 @@ const playYomiko = async (typeYomiko: typeof config.typeYomiko, msg: string) => 
       break;
     }
     case 'voicevox': {
-      if (voiceVox) {
-        // 分割読み上げ (全チャンクの再生完了まで待つので、末尾の while は使わない)
-        await speakVoicevoxChunked(msg, gen);
-        return;
-      } else {
+      if (!voiceVox?.available) {
+        notifyYomikoError('voicevox', 'VOICE VOXにつながっていないため、読み上げられませんでした。VOICE VOXの設定を確かめてください。');
         isSpeaking = false;
+        break;
       }
-      break;
+      // 分割読み上げ (全チャンクの再生完了まで待つので、末尾の while は使わない)
+      await speakVoicevoxChunked(msg, gen);
+      return;
     }
     case 'openaiTts': {
       await speakOpenAiTtsChunked(msg, gen);
@@ -1507,18 +1538,6 @@ ipcMain.on(electronEvent.SPEAKING_END, () => (isSpeaking = false));
 export const listOpenAiTtsVoices = (cfg: (typeof globalThis)['config']['openaiTts']) => openAiTts.listVoices(cfg);
 
 ipcMain.handle(electronEvent.LIST_OPENAI_TTS_VOICES, (_event, cfg: (typeof globalThis)['config']['openaiTts']) => listOpenAiTtsVoices(cfg));
-
-/**
- * OpenAI 互換 TTS のテスト再生 (設定画面のボタンから)。
- * 設定画面で編集中の値で合成して鳴らし、結果のメッセージを返す。読み上げ中の発話とは別に鳴る
- */
-ipcMain.handle(electronEvent.TEST_OPENAI_TTS, async (_event, cfg: (typeof globalThis)['config']['openaiTts'], volume: number) => {
-  const started = Date.now();
-  const result = await openAiTts.request(cfg, 'これは読み上げのテストです。');
-  if (!result.ok) return { ok: false, message: result.message };
-  globalThis.electron.mainWindow.webContents.send(electronEvent.SPEAK_WAV, { wavblob: result.audio, volume: audioVolumeOf(volume), deviceId: undefined });
-  return { ok: true, message: `合成できました (${((Date.now() - started) / 1000).toFixed(1)} 秒)` };
-});
 
 /**
  * 民安★Talk に文章を渡す (vrx.exe "文章")。民安★Talk は常駐アプリで、起動したプロセスは渡したらすぐ終わる。

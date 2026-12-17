@@ -10,24 +10,8 @@ import { buildSpeechEndpoint, buildSpeechRequestBody, buildVoicesEndpoint, parse
 class OpenAiTtsClient {
   /** 合成中のリクエスト。中断時に打ち切る */
   private controllers = new Set<AbortController>();
-  /** 同じ失敗を読み上げのたびにログへ並べないための直前のエラー */
-  private lastError = '';
 
-  /** 音声を合成して音声データを返す (再生はしない)。失敗・中断時は null */
-  async synthesize(cfg: OpenAiTtsConfig, text: string): Promise<Uint8Array | null> {
-    const result = await this.request(cfg, text);
-    if (result.ok) {
-      this.lastError = '';
-      return result.audio;
-    }
-    if (result.canceled) return null;
-    // 同じ失敗が続く時はログを 1 回だけにする
-    if (result.message !== this.lastError) log.error(`[openaiTts] ${result.message}`);
-    this.lastError = result.message;
-    return null;
-  }
-
-  /** 合成を試す。失敗の理由を返すので、設定画面のテスト再生にも使う */
+  /** 音声を合成して音声データを返す (再生はしない)。失敗した時は理由を返す (中断は canceled) */
   async request(cfg: OpenAiTtsConfig, text: string): Promise<{ ok: true; audio: Uint8Array } | { ok: false; canceled: boolean; message: string }> {
     const endpoint = buildSpeechEndpoint(cfg.url);
     const extra = parseExtraParams(cfg.extraParams);
