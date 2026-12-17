@@ -40,12 +40,6 @@ const yomikoOptions: { value: YomikoType; label: string }[] = [
   { value: 'openaiTts', label: 'OpenAI互換TTS' },
 ];
 
-/** 読み子が使われている所を「使用中」の目印にする。どちらにも使われていなければ空 */
-const usageBadge = (config: AppConfig, type: YomikoType): string => {
-  const uses = [config.typeYomiko === type ? 'コメント' : '', config.typeYomikoStt === type ? '音声認識' : ''].filter(Boolean);
-  return uses.length > 0 ? `使用中 (${uses.join('・')})` : '';
-};
-
 /** テンプレートのソース別設定の行定義。anonymous=true のソースだけ匿名用テンプレートを持てる */
 const TEMPLATE_SOURCE_DEFS: { key: CommentSource; label: string; anonymous: boolean }[] = [
   { key: 'bbs', label: '掲示板', anonymous: true },
@@ -332,7 +326,7 @@ const OpenAiTtsSettings: React.FC = () => {
   };
 
   return (
-    <SubPanel title="OpenAI互換TTS" badge={usageBadge(config, 'openaiTts')}>
+    <SubPanel title="OpenAI互換TTS">
       <Box sx={{ maxWidth: 600 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
@@ -499,11 +493,7 @@ export const Yomiko: React.FC = () => {
         </FormControl>
       </SubPanel>
 
-      <SubPanel
-        title="民安★Talk"
-        badge={usageBadge(config, 'tamiyasu')}
-        help={<Box>読み上げ中断機能を効かせたい場合は、民安★Talkの設定の「ただちに再生」をオンにしてください。</Box>}
-      >
+      <SubPanel title="民安★Talk" help={<Box>読み上げ中断機能を効かせたい場合は、民安★Talkの設定の「ただちに再生」をオンにしてください。</Box>}>
         <Box sx={{ maxWidth: 600 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
             ファイルパス
@@ -512,7 +502,7 @@ export const Yomiko: React.FC = () => {
         </Box>
       </SubPanel>
 
-      <SubPanel title="棒読みちゃん" badge={usageBadge(config, 'bouyomi')}>
+      <SubPanel title="棒読みちゃん">
         <Box sx={{ maxWidth: 600 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
             待ち受けポート
@@ -535,7 +525,7 @@ export const Yomiko: React.FC = () => {
         </Box>
       </SubPanel>
 
-      <SubPanel title="VOICE VOX" badge={usageBadge(config, 'voicevox')}>
+      <SubPanel title="VOICE VOX">
         <Box sx={{ maxWidth: 600 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
