@@ -23,9 +23,9 @@ const CommentTestButton: React.FC = () => {
   const [name, setName] = React.useState('');
   const [text, setText] = React.useState('');
 
-  const handleSubmit = () => {
+  // 閉じずに続けて流せるようにする (文を直しながら読み比べられるように)
+  const handleTest = () => {
     sendCommentTest(useAppStore.getState().config, { name, text });
-    setDialogOpen(false);
   };
 
   return (
@@ -68,9 +68,9 @@ const CommentTestButton: React.FC = () => {
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>キャンセル</Button>
-          <Button variant="contained" onClick={handleSubmit}>
-            流す
+          <Button onClick={() => setDialogOpen(false)}>閉じる</Button>
+          <Button variant="contained" onClick={handleTest}>
+            テスト
           </Button>
         </DialogActions>
       </Dialog>
