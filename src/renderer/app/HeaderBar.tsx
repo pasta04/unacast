@@ -49,9 +49,6 @@ const CommentTestButton: React.FC = () => {
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>文を指定してテスト</DialogTitle>
         <DialogContent>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-            入れた名前と本文で、テストのコメントを流します。読み上げは選んでいる読み子で、読み上げテンプレート・辞書も通ります。
-          </Typography>
           <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
             名前
           </Typography>
