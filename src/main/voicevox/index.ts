@@ -48,6 +48,12 @@ interface IVoiceVoxCore {
   mode: VoiceVoxMode;
 
   speak(opts: Options, message: string): Promise<Uint8Array | null>;
+
+  /**
+   * 今もつながっているかを確かめる (エンジン HTTP API 接続のみ)。
+   * 接続のない方式 (DLL) では持たない
+   */
+  isReachable?(): Promise<boolean>;
 }
 
 class UnavailableVoiceVoxCore implements IVoiceVoxCore {
@@ -471,6 +477,16 @@ class VoiceVoxEngineApi implements IVoiceVoxCore {
     }
   }
 
+  /** エンジンが今も応答するか (GET /version) */
+  async isReachable(): Promise<boolean> {
+    try {
+      await axios.get(`${this.baseUrl}/version`, { timeout: 3000, proxy: false });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async speak(opts: Options, message: string): Promise<Uint8Array | null> {
     if (!this.available) return null;
     const concatMessage = (opts.prefix ?? '').concat(message);
@@ -612,6 +628,15 @@ class VoiceVoxClient {
    */
   public get available(): boolean {
     return this.voicevox_core.available;
+  }
+  /**
+   * 今もつながっているか。エンジン HTTP API 接続では応答を確かめる。
+   * 一度つながった後にエンジン (VOICEVOX アプリ) が終了した場合は false になる。
+   * DLL 接続は接続がないので available と同じ
+   */
+  async isReachable(): Promise<boolean> {
+    if (!this.voicevox_core.available) return false;
+    return this.voicevox_core.isReachable ? await this.voicevox_core.isReachable() : true;
   }
   /**
    * 接続方式 (dll-0.15 / dll-0.16 / http / none)。
