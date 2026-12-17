@@ -274,6 +274,9 @@ const YomikoDictionaryDialog: React.FC = () => {
   );
 };
 
+/** URL の入力が止まってから声の一覧を取り直すまでの時間 */
+const VOICES_RELOAD_DELAY_MS = 1000;
+
 /** OpenAI 互換 TTS (Irodori-TTS-Server など) の設定 */
 const OpenAiTtsSettings: React.FC = () => {
   const config = useAppStore((s) => s.config);
@@ -288,10 +291,15 @@ const OpenAiTtsSettings: React.FC = () => {
   const [voicesLoading, setVoicesLoading] = React.useState(false);
   const [voicesError, setVoicesError] = React.useState('');
 
+  /** 最後に始めた取得の番号。URL を続けて変えた時などに、古い取得の結果で上書きしないために使う */
+  const voicesRequestId = React.useRef(0);
+
   const loadVoices = async () => {
+    const id = ++voicesRequestId.current;
     setVoicesLoading(true);
     try {
       const result = await invokeListOpenAiTtsVoices(useAppStore.getState().config.openaiTts);
+      if (id !== voicesRequestId.current) return;
       if (result.ok) {
         setVoices(result.voices);
         setVoicesError('');
@@ -300,10 +308,11 @@ const OpenAiTtsSettings: React.FC = () => {
         setVoicesError(result.message);
       }
     } catch (e) {
+      if (id !== voicesRequestId.current) return;
       setVoices(null);
       setVoicesError(String(e));
     } finally {
-      setVoicesLoading(false);
+      if (id === voicesRequestId.current) setVoicesLoading(false);
     }
   };
 
@@ -312,6 +321,23 @@ const OpenAiTtsSettings: React.FC = () => {
   React.useEffect(() => {
     if (inUse) loadVoices();
   }, [inUse]);
+
+  // URL を変えたら、前のサーバーの一覧とエラーを消し、入力が止まってから新しい URL で取り直す
+  const isFirstUrl = React.useRef(true);
+  React.useEffect(() => {
+    if (isFirstUrl.current) {
+      // 画面を開いた時の取得は上で行う
+      isFirstUrl.current = false;
+      return;
+    }
+    voicesRequestId.current++; // 取得中の古い URL の結果は捨てる
+    setVoices(null);
+    setVoicesError('');
+    // 待っている間も「取得中」と出す
+    setVoicesLoading(true);
+    const timer = setTimeout(loadVoices, VOICES_RELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [tts.url]);
 
   const runTest = async () => {
     setTesting(true);
