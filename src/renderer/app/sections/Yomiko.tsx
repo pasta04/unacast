@@ -410,6 +410,11 @@ const OpenAiTtsSettings: React.FC = () => {
             <Autocomplete
               freeSolo
               size="small"
+              // Autocomplete は入力欄の余白を独自に持つため、テーマの TextField (隣の「モデル」) と高さ・文字の位置をそろえる
+              sx={{
+                '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall': { paddingTop: 0, paddingBottom: 0, paddingLeft: 0 },
+                '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input': { paddingTop: '5px', paddingBottom: '5px', paddingLeft: '14px' },
+              }}
               options={voices ?? []}
               value={tts.voice || null}
               inputValue={tts.voice}
