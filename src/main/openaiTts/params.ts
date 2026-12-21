@@ -94,6 +94,27 @@ export const extractErrorMessage = (body: string): string => {
 export const buildVoicesEndpoint = (url: string | undefined): string => buildSpeechEndpoint(url).replace(/\/audio\/speech$/, '/audio/voices');
 
 /**
+ * 設定の URL からモデルの一覧のエンドポイントを作る (GET /v1/models)。
+ * irodori-cpu は声の一覧の API を持たず、モデルの一覧の各モデルに声 (voices) を載せている。
+ */
+export const buildModelsEndpoint = (url: string | undefined): string => buildSpeechEndpoint(url).replace(/\/audio\/speech$/, '/models');
+
+/**
+ * モデルの一覧のレスポンス (`{"data": [{"id": "...", "voices": [...]}]}`、irodori-cpu) から、使うモデルの声を取り出す。
+ * - どのモデルも voices を持たない (OpenAI 本家などの普通のモデル一覧) 時は null
+ * - voices はあるが使うモデルが無い時は、サーバーにあるモデル名を missingModel / models に入れて返す
+ */
+export const parseModelsVoices = (data: unknown, model: string): { voices: string[] } | { missingModel: string; models: string[] } | null => {
+  const list = data && typeof data === 'object' ? (data as Record<string, unknown>).data : undefined;
+  if (!Array.isArray(list)) return null;
+  const entries = list.filter((m): m is Record<string, unknown> => !!m && typeof m === 'object' && Array.isArray((m as Record<string, unknown>).voices));
+  if (entries.length === 0) return null;
+  const found = entries.find((m) => m.id === model);
+  if (!found) return { missingModel: model, models: entries.map((m) => m.id).filter((id): id is string => typeof id === 'string') };
+  return { voices: parseVoiceList(found.voices) };
+};
+
+/**
  * 声の一覧のレスポンスから声の ID を取り出す。サーバーごとの違いを吸収するため、次の形を受け付ける。
  * - `{"data": [{"id": "..."}]}` (Irodori-TTS-Server)
  * - `{"voices": [...]}`

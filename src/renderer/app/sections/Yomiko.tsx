@@ -320,7 +320,8 @@ const OpenAiTtsSettings: React.FC = () => {
     if (inUse) loadVoices();
   }, [inUse]);
 
-  // URL を変えたら、前のサーバーの一覧とエラーを消し、入力が止まってから新しい URL で取り直す
+  // URL かモデルを変えたら、前の一覧とエラーを消し、入力が止まってから取り直す
+  // (irodori-cpu は声がモデルごとにあるので、モデルを変えた時も取り直す)
   const isFirstUrl = React.useRef(true);
   React.useEffect(() => {
     if (isFirstUrl.current) {
@@ -335,7 +336,7 @@ const OpenAiTtsSettings: React.FC = () => {
     setVoicesLoading(true);
     const timer = setTimeout(loadVoices, VOICES_RELOAD_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [tts.url]);
+  }, [tts.url, tts.model]);
 
   return (
     <SubPanel title="OpenAI互換TTS">
@@ -348,6 +349,8 @@ const OpenAiTtsSettings: React.FC = () => {
             OpenAI の音声合成API (POST /v1/audio/speech) と同じ形のサーバーにつなぎます。
             <br />
             Irodori-TTS-Server を使う場合は、先にサーバーを起動しておいてください (既定のポートは 8088)。
+            <br />
+            irodori-cpu の場合は <code>irodori-cpu serve</code> で起動し、http://127.0.0.1:8080 を指定します。
             <br />
             <br />
             <code>/v1/audio/speech</code> は省略できます。
@@ -383,6 +386,8 @@ const OpenAiTtsSettings: React.FC = () => {
                 <br />
                 <br />
                 Irodori-TTS-Server では、voices フォルダに置いた参照音声のファイル名 (拡張子なし) と、voices.json でまとめた声が並びます。
+                <br />
+                irodori-cpu では、設定のモデルに <code>--add-voice</code> で登録した声が並びます。
                 <br />
                 <code>none</code> は参照音声を使わない指定で、追加パラメータの <code>voice_caption</code> で声を文章で決めます。
                 <br />

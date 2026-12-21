@@ -178,7 +178,7 @@ export const createUnacastMcpServer = (allowWrite: boolean) => {
     {
       title: 'OpenAI 互換 TTS の声の一覧',
       description:
-        'OpenAI 互換 TTS (Irodori-TTS-Server など) のサーバーから、選べる声の一覧を取得して返します。返した値は設定の openaiTts.voice に渡せます。Irodori-TTS-Server の "none" は参照音声を使わない指定で、openaiTts.extraParams の irodori.voice_caption で声を文章で決めます。声の一覧の API (GET /v1/audio/voices) が無いサーバーでは取得できません。',
+        'OpenAI 互換 TTS (Irodori-TTS-Server など) のサーバーから、選べる声の一覧を取得して返します。返した値は設定の openaiTts.voice に渡せます。Irodori-TTS-Server の "none" は参照音声を使わない指定で、openaiTts.extraParams の irodori.voice_caption で声を文章で決めます。GET /v1/audio/voices が無いサーバーでは GET /v1/models の各モデルの voices (irodori-cpu) から openaiTts.model の声を返します。どちらも無いサーバーでは取得できません。',
       annotations: { readOnlyHint: true },
     },
     async () => {
