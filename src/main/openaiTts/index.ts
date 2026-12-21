@@ -1,10 +1,21 @@
 import axios from 'axios';
 import log from 'electron-log';
-import { buildSpeechEndpoint, buildSpeechRequestBody, buildVoicesEndpoint, extractErrorMessage, parseExtraParams, parseVoiceList, type OpenAiTtsConfig } from './params';
+import {
+  buildModelsEndpoint,
+  buildSpeechEndpoint,
+  buildSpeechRequestBody,
+  buildVoicesEndpoint,
+  DEFAULT_OPENAI_TTS_MODEL,
+  extractErrorMessage,
+  parseExtraParams,
+  parseModelsVoices,
+  parseVoiceList,
+  type OpenAiTtsConfig,
+} from './params';
 
 /**
  * OpenAI 互換 TTS API (POST /v1/audio/speech) の読み子。
- * Irodori-TTS-Server (既定 http://127.0.0.1:8088) などの OpenAI 互換サーバーにつなぐ。
+ * Irodori-TTS-Server (既定 http://127.0.0.1:8088) や irodori-cpu (既定 http://127.0.0.1:8080) などの OpenAI 互換サーバーにつなぐ。
  */
 
 class OpenAiTtsClient {
@@ -45,13 +56,21 @@ class OpenAiTtsClient {
     }
   }
 
-  /** サーバーから声の一覧を取得する (GET /v1/audio/voices)。一覧の API を持たないサーバーでは失敗を返す */
+  /**
+   * サーバーから声の一覧を取得する。
+   * GET /v1/audio/voices (Irodori-TTS-Server) が 404 の時は、GET /v1/models の各モデルの voices (irodori-cpu) から、設定のモデルの声を取る。
+   * どちらも無いサーバーでは失敗を返す。設定の声は書き換えない (一覧は候補に出すだけ)
+   */
   async listVoices(cfg: OpenAiTtsConfig): Promise<{ ok: true; voices: string[] } | { ok: false; message: string }> {
     const endpoint = buildVoicesEndpoint(cfg.url);
     try {
       const res = await axios.get(endpoint, { timeout: 10 * 1000, proxy: false });
       return { ok: true, voices: parseVoiceList(res.data) };
     } catch (e) {
+      if (axios.isAxiosError(e) && e.response?.status === 404) {
+        const fromModels = await this.listVoicesFromModels(cfg);
+        if (fromModels) return fromModels;
+      }
       let detail = String(e);
       if (axios.isAxiosError(e)) {
         if (e.response) detail = `HTTP ${e.response.status}${e.response.status === 404 ? ' (このサーバーは声の一覧に対応していないようです)' : ''}`;
@@ -59,6 +78,24 @@ class OpenAiTtsClient {
       }
       log.info(`[openaiTts] 声の一覧を取得できません (${endpoint}): ${detail}`);
       return { ok: false, message: `声の一覧を取得できません (${endpoint}): ${detail}` };
+    }
+  }
+
+  /** GET /v1/models の各モデルの voices から声の一覧を作る (irodori-cpu)。voices を載せないサーバーや取得の失敗では null */
+  private async listVoicesFromModels(cfg: OpenAiTtsConfig): Promise<{ ok: true; voices: string[] } | { ok: false; message: string } | null> {
+    const endpoint = buildModelsEndpoint(cfg.url);
+    try {
+      const res = await axios.get(endpoint, { timeout: 10 * 1000, proxy: false });
+      const model = cfg.model?.trim() || DEFAULT_OPENAI_TTS_MODEL;
+      const result = parseModelsVoices(res.data, model);
+      if (!result) return null;
+      if ('voices' in result) return { ok: true, voices: result.voices };
+      const message = `モデル「${result.missingModel}」はサーバーにありません。サーバーのモデル: ${result.models.join(', ') || '(なし)'}`;
+      log.info(`[openaiTts] ${message} (${endpoint})`);
+      return { ok: false, message };
+    } catch (e) {
+      log.info(`[openaiTts] モデルの一覧を取得できません (${endpoint}): ${String(e)}`);
+      return null;
     }
   }
 
